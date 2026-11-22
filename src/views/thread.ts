@@ -45,13 +45,13 @@ function renderThreadView(): string {
         const ok = completedPostData.ok;
         const tErrMsg = !ok ? completedPostData.error || "Extraction failed" : "";
         const tIsImgNotFound = tErrMsg.toLowerCase().includes("images not found") || tErrMsg.toLowerCase().includes("no image links");
-        const tHasFailedLinks = ok && completedPostData.failedLinks && completedPostData.failedLinks.length > 0;
+        const tHasFailedLinks = Boolean(completedPostData.failedLinks && completedPostData.failedLinks.length > 0);
         actionsHtml = `<div class="result-actions">
         ${postUrl ? `<button class="action-btn" data-open="${postUrl}" title="Open post in new tab">${svgIcon("external")}</button>` : ""}
-        ${!ok ? `<button class="action-btn retry-btn" data-retry-thread-gidx="${gidx}" title="Retry extraction">↻ Retry</button>` : ""}
+        ${tHasFailedLinks ? `<button class="action-btn local-retry-btn" data-local-retry-post="${gidx}" title="Resolve ${completedPostData.failedLinks!.length} blocked links via local extension">⚡ Local (${completedPostData.failedLinks!.length})</button>` : (!ok ? `<button class="action-btn retry-btn" data-retry-thread-gidx="${gidx}" title="Retry extraction">↻ Retry</button>` : "")}
         ${ok && (completedPostData.sendCommand || completedPostData.dlCommand) ? `<button class="action-btn copy-cmd-btn" data-copy-thread-post="${gidx}" title="Copy commands">${svgIcon("copy")}</button>` : ""}
-        <button class="action-btn ${ok ? (tHasFailedLinks ? "done-warn" : "done") : "done-error"}" data-view-completed-post="${gidx}" title="${ok ? (tHasFailedLinks ? `${completedPostData.failed} failed — click to re-extract` : "View result") : tErrMsg}">
-          ${ok ? "✓" : tIsImgNotFound ? "× Not found" : "× Error"} ${ok ? `${completedPostData.extracted}/${completedPostData.total}` : ""}${tHasFailedLinks ? ` <span style="color:#f87171;font-size:10px">(${completedPostData.failed} failed)</span>` : ""}
+        <button class="action-btn ${tHasFailedLinks ? "done-warn" : ok ? "done" : "done-error"}" data-view-completed-post="${gidx}" title="${tHasFailedLinks ? `${completedPostData.failed || completedPostData.failedLinks!.length} failed — click to view` : ok ? "View result" : tErrMsg}">
+          ${ok ? "✓" : tHasFailedLinks ? "⚠️" : tIsImgNotFound ? "× Not found" : "× Error"} ${completedPostData.extracted ?? 0}/${completedPostData.total ?? (completedPostData.failedLinks?.length || 0)}${tHasFailedLinks ? ` <span style="color:#f87171;font-size:10px">(${completedPostData.failed || completedPostData.failedLinks!.length} failed)</span>` : ""}
         </button>
       </div>`;
       } else {

@@ -44,22 +44,31 @@ export class ImageHostExtractor {
     try {
       const html = await this._get(url);
       const $ = this._load(html);
-      let img = $("img#iimg").attr("src") || $("img.centred").attr("src");
+      // Some pages show the full image directly
+      let img =
+        $("img#iimg").attr("src") || $("img.centred").attr("src") || $("a.img-photo img").attr("src");
       if (img) return img;
-      const btn = $('input[name="imgContinue"]');
+      // Interstitial "continue to image" page. The submit control is now a
+      // <button>, not an <input>, so match both. The POST must include the
+      // imgContinue field as well as imgToken, so collect buttons too.
+      const btn = $('button[name="imgContinue"], input[name="imgContinue"]');
       if (btn.length) {
         const form = btn.closest("form");
         const action = form.attr("action") || url;
         const formUrl = new URL(action, url).href;
         const data = new URLSearchParams();
-        form.find("input[name]").each((_, el) => {
+        form.find("input[name], button[name]").each((_, el) => {
           data.append($(el).attr("name")!, $(el).attr("value") || "");
         });
         const res = await this.client.post(formUrl, data.toString(), {
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
         });
         const $2 = this._load(res.data);
-        img = $2("img#iimg").attr("src") || $2("img.centred").attr("src");
+        img =
+          $2("img#iimg").attr("src") ||
+          $2("img.centred").attr("src") ||
+          $2("a.img-photo img").attr("src") ||
+          $2("a.img-photo").attr("href");
         if (img) return img;
       }
       return $("img#image").attr("src") ?? this._og($);

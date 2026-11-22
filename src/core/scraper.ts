@@ -1,6 +1,6 @@
 import axios, { AxiosInstance } from 'axios';
 import * as cheerio from 'cheerio';
-import { ImageHostExtractor, IMAGE_HOSTS } from './extractor';
+import { IMAGE_HOSTS } from './hosts';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 
@@ -55,14 +55,12 @@ export interface ApsResult {
 
 export class ViperGirlsDownloader {
   private session: AxiosInstance;
-  extractor: ImageHostExtractor;
 
   constructor() {
     this.session = axios.create({
       headers: { 'User-Agent': UA },
       maxRedirects: 5,
     });
-    this.extractor = new ImageHostExtractor();
   }
 
   extractPostsWithTitles(html: string): PostData[] {

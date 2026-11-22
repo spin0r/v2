@@ -4,9 +4,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { IncomingMessage, ServerResponse } from 'http';
 import axios from 'axios';
-import { ImageHostExtractor } from '../core/extractor.js';
 import { uploadToPaste } from '../core/uploader.js';
 import { IMAGE_HOSTS } from '../core/hosts.js';
+import { WorkerImageExtractor } from './worker-extractor.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -210,7 +210,7 @@ export async function extractAndUpload(
 ): Promise<Record<string, unknown>> {
   console.log('[extractAndUpload] Received title:', title);
 
-  const extractor = new ImageHostExtractor();
+  const extractor = new WorkerImageExtractor();
   const total = links.length;
   const urlResults: Record<number, string> = {};
   const hostCounts: Record<string, number> = {};
@@ -260,10 +260,7 @@ export async function extractAndUpload(
     pass++
   ) {
     const beforeCount = Object.keys(urlResults).length;
-    const retryExtractor = new ImageHostExtractor();
-    (
-      retryExtractor as unknown as { client: { defaults: { timeout: number } } }
-    ).client.defaults.timeout = 12000;
+    const retryExtractor = new WorkerImageExtractor(12000);
     const RETRY_CONCURRENCY = 10;
     const retryChunks: (typeof currentFailed)[] = [];
     for (let i = 0; i < currentFailed.length; i += RETRY_CONCURRENCY)

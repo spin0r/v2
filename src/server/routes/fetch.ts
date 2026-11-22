@@ -3,9 +3,9 @@ import {
   ViperGirlsDownloader,
   AdultPhotoSetsScraper,
 } from '../../core/scraper.js';
-import { ImageHostExtractor } from '../../core/extractor.js';
 import { IMAGE_HOSTS } from '../../core/hosts.js';
 import { uploadToPaste } from '../../core/uploader.js';
+import { WorkerImageExtractor } from '../worker-extractor.js';
 import {
   md5,
   vgCache,
@@ -359,10 +359,6 @@ export async function handleReExtract(
   const hasIndexedData =
     indexedFailedLinks && indexedFailedLinks.length > 0 && indexedUrls;
   const prevUrls = previousUrls || [];
-  const extractor = new ImageHostExtractor();
-  (
-    extractor as unknown as { client: { defaults: { timeout: number } } }
-  ).client.defaults.timeout = 25000;
   const RETRY_CONCURRENCY = 3;
   const stillFailed: string[] = [];
   const stillFailedIndexed: { index: number; link: string }[] = [];
@@ -409,6 +405,7 @@ export async function handleReExtract(
     chunks.push(linksToRetry.slice(i, i + RETRY_CONCURRENCY));
 
   for (const chunk of chunks) {
+    const extractor = new WorkerImageExtractor(25000);
     const results = await Promise.allSettled(
       chunk.map((entry) => {
         const link = entry.link;

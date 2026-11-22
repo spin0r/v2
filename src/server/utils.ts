@@ -11,7 +11,6 @@ import { WorkerImageExtractor } from './worker-extractor.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const PAGE_SIZE = 20;
-export const CONCURRENCY = 15;
 
 export function md5(s: string): string {
   return crypto.createHash('md5').update(s).digest('hex');
@@ -215,88 +214,27 @@ export async function extractAndUpload(
   const urlResults: Record<number, string> = {};
   const hostCounts: Record<string, number> = {};
   const failedHosts: Record<string, number> = {};
-  const failedLinks: { index: number; link: string }[] = [];
   let completed = 0;
   let extracted = 0;
-
-  const chunks: string[][] = [];
-  for (let i = 0; i < links.length; i += CONCURRENCY)
-    chunks.push(links.slice(i, i + CONCURRENCY));
-
-  for (const chunk of chunks) {
-    const results = await Promise.allSettled(
-      chunk.map((link, ci) =>
-        extractor
-          .extractDirectUrl(link)
-          .then((u) => {
-            const hostMatch = IMAGE_HOSTS.find((h) => link.includes(h));
-            if (u) {
-              if (hostMatch)
-                hostCounts[hostMatch] = (hostCounts[hostMatch] || 0) + 1;
-            } else {
-              failedLinks.push({ index: completed + ci, link });
-            }
-            return { i: completed + ci, u };
-          })
-          .catch(() => {
-            failedLinks.push({ index: completed + ci, link: chunk[ci] });
-            return { i: completed + ci, u: null };
-          }),
-      ),
-    );
-    for (const r of results)
-      if (r.status === 'fulfilled' && r.value.u)
-        urlResults[r.value.i] = r.value.u;
-    completed += chunk.length;
-    extracted = Object.keys(urlResults).length;
-    if (onProgress) onProgress({ completed, extracted, total });
-  }
-
-  const MAX_RETRY_PASSES = 3;
-  let currentFailed = failedLinks.filter((f) => !urlResults[f.index]);
-  for (
-    let pass = 2;
-    pass <= MAX_RETRY_PASSES + 1 && currentFailed.length > 0;
-    pass++
-  ) {
-    const beforeCount = Object.keys(urlResults).length;
-    const retryExtractor = new WorkerImageExtractor(12000);
-    const RETRY_CONCURRENCY = 10;
-    const retryChunks: (typeof currentFailed)[] = [];
-    for (let i = 0; i < currentFailed.length; i += RETRY_CONCURRENCY)
-      retryChunks.push(currentFailed.slice(i, i + RETRY_CONCURRENCY));
-    for (const chunk of retryChunks) {
-      const results = await Promise.allSettled(
-        chunk.map(({ index, link }) =>
-          retryExtractor
-            .extractDirectUrl(link)
-            .then((u) => {
-              if (u) {
-                const hostMatch = IMAGE_HOSTS.find((h) => link.includes(h));
-                if (hostMatch)
-                  hostCounts[hostMatch] = (hostCounts[hostMatch] || 0) + 1;
-              }
-              return { i: index, u };
-            })
-            .catch(() => ({ i: index, u: null })),
-        ),
-      );
-      for (const r of results)
-        if (r.status === 'fulfilled' && r.value.u)
-          urlResults[r.value.i] = r.value.u;
-      extracted = Object.keys(urlResults).length;
-      if (onProgress) onProgress({ completed: total, extracted, total });
+  const results = await Promise.all(links.map(async (link, index) => {
+    const directUrl = await extractor.extractDirectUrl(link);
+    if (directUrl) {
+      urlResults[index] = directUrl;
+      extracted++;
+      const host = IMAGE_HOSTS.find((h) => link.includes(h));
+      if (host) hostCounts[host] = (hostCounts[host] || 0) + 1;
     }
-    if (Object.keys(urlResults).length - beforeCount === 0) break;
-    currentFailed = failedLinks.filter((f) => !urlResults[f.index]);
-  }
-
-  const stillFailedEntries = failedLinks.filter((f) => !urlResults[f.index]);
-  const stillFailedLinks = stillFailedEntries.map((f) => f.link);
-  const indexedFailedLinks = stillFailedEntries.map((f) => ({
-    index: f.index,
-    link: f.link,
+    completed++;
+    if (completed % 5 === 0 || completed === total) {
+      onProgress?.({ completed, extracted, total });
+    }
+    return { index, link, directUrl };
   }));
+
+  const indexedFailedLinks = results
+    .filter(({ directUrl }) => !directUrl)
+    .map(({ index, link }) => ({ index, link }));
+  const stillFailedLinks = indexedFailedLinks.map(({ link }) => link);
   for (const link of stillFailedLinks) {
     const hostMatch = IMAGE_HOSTS.find((h) => link.includes(h));
     const hostName = hostMatch ? hostMatch.split('.')[0] : 'unknown';

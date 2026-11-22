@@ -359,7 +359,6 @@ export async function handleReExtract(
   const hasIndexedData =
     indexedFailedLinks && indexedFailedLinks.length > 0 && indexedUrls;
   const prevUrls = previousUrls || [];
-  const RETRY_CONCURRENCY = 3;
   const stillFailed: string[] = [];
   const stillFailedIndexed: { index: number; link: string }[] = [];
   const hostCounts: Record<string, number> = {};
@@ -400,44 +399,25 @@ export async function handleReExtract(
   // Only retry links that were NOT already resolved locally
   const linksToRetry = allCandidateLinks.filter((entry) => !urlMap[entry.index]);
 
-  const chunks: (typeof linksToRetry)[] = [];
-  for (let i = 0; i < linksToRetry.length; i += RETRY_CONCURRENCY)
-    chunks.push(linksToRetry.slice(i, i + RETRY_CONCURRENCY));
-
-  for (const chunk of chunks) {
+  if (linksToRetry.length) {
     const extractor = new WorkerImageExtractor(25000);
-    const results = await Promise.allSettled(
-      chunk.map((entry) => {
-        const link = entry.link;
-        const index = entry.index;
-        return extractor
-          .extractDirectUrl(link)
-          .then((u) => {
-            const hostMatch = IMAGE_HOSTS.find((h) => link.includes(h));
-            const hostName = hostMatch ? hostMatch.split('.')[0] : 'unknown';
-            if (u) {
-              if (hostMatch)
-                hostCounts[hostMatch] = (hostCounts[hostMatch] || 0) + 1;
-            } else {
-              failedHostsMap[hostName] = (failedHostsMap[hostName] || 0) + 1;
-              stillFailed.push(link);
-              stillFailedIndexed.push({ index, link });
-            }
-            return { link, u, index };
-          })
-          .catch(() => {
-            const hostMatch = IMAGE_HOSTS.find((h) => link.includes(h));
-            const hostName = hostMatch ? hostMatch.split('.')[0] : 'unknown';
-            failedHostsMap[hostName] = (failedHostsMap[hostName] || 0) + 1;
-            stillFailed.push(link);
-            stillFailedIndexed.push({ index, link });
-            return { link, u: null, index };
-          });
-      }),
-    );
-    for (const r of results)
-      if (r.status === 'fulfilled' && r.value.u)
-        urlMap[r.value.index] = r.value.u;
+    const results = await Promise.all(linksToRetry.map(async ({ index, link }) => ({
+      index,
+      link,
+      directUrl: await extractor.extractDirectUrl(link),
+    })));
+    for (const { index, link, directUrl } of results) {
+      const host = IMAGE_HOSTS.find((h) => link.includes(h));
+      if (directUrl) {
+        urlMap[index] = directUrl;
+        if (host) hostCounts[host] = (hostCounts[host] || 0) + 1;
+      } else {
+        const hostName = host ? host.split('.')[0] : 'unknown';
+        failedHostsMap[hostName] = (failedHostsMap[hostName] || 0) + 1;
+        stillFailed.push(link);
+        stillFailedIndexed.push({ index, link });
+      }
+    }
   }
 
   let allUrls: string[];

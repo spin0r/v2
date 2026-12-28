@@ -11,16 +11,6 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    {
-      name: 'html-rewrite',
-      configureServer(server) {
-        server.middlewares.use((req, _res, next) => {
-          if (req.url === '/fgarden' || req.url === '/fgarden/') req.url = '/fgarden.html';
-          if (req.url?.startsWith('/plain') && !req.url.startsWith('/plain/api') && !req.url.startsWith('/plain/raw')) req.url = '/plain.html';
-          next();
-        });
-      },
-    },
   ],
   resolve: {
     alias: {
@@ -33,8 +23,6 @@ export default defineConfig({
       '/api': { target: 'http://localhost:3001', changeOrigin: true },
       '/health': { target: 'http://localhost:3001', changeOrigin: true },
       '/docs': { target: 'http://localhost:3001', changeOrigin: true },
-      '/plain/api': { target: 'http://localhost:3001', changeOrigin: true },
-      '/plain/raw': { target: 'http://localhost:3001', changeOrigin: true },
     },
   },
   build: {
@@ -43,8 +31,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: path.resolve(__dirname, 'index.html'),
-        plain: path.resolve(__dirname, 'plain.html'),
-        fgarden: path.resolve(__dirname, 'fgarden.html'),
       },
       output: {
         manualChunks: (id) => {

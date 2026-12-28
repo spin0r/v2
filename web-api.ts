@@ -11,8 +11,6 @@ import { handleVgSearch, handleApsSearch } from "./src/server/routes/search.js";
 import { handleVgScrape, handleVgFetch, handleApsFetch, handleDirectFetch, handleThreadExtract, handleReExtract } from "./src/server/routes/fetch.js";
 import { handleRssFeed, handleRssXml } from "./src/server/routes/rss.js";
 import { handleAiRename, handleConfig, handleHealth, handleStaticRoutes } from "./src/server/routes/misc.js";
-import { handleCreate, handleEdit, handleRaw, handleGetSnippet, handleDelete } from "./src/server/routes/plain.js";
-import { handleFgardenList, handleFgardenUpload } from "./src/server/routes/fgarden.js";
 
 const PORT = parseInt(process.env.PORT || process.env.WEB_API_PORT || "3001");
 
@@ -33,19 +31,6 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/fetch/thread-post") return await handleThreadExtract(params, res);
     if (pathname === "/api/re-extract" && req.method === "POST") return await handleReExtract(req, res);
     if (pathname === "/api/ai-rename" && req.method === "POST") return await handleAiRename(req, res);
-    if (pathname === "/plain/api/create" && req.method === "POST") return await handleCreate(req, res);
-    if (req.method === "PUT" && pathname.startsWith("/plain/api/edit/")) {
-      const [, , , , id, editKey] = pathname.split("/");
-      return await handleEdit(req, res, id, editKey);
-    }
-    if (pathname.startsWith("/plain/raw/")) return handleRaw(res, pathname.split("/")[3]);
-    if (pathname.startsWith("/plain/api/snippet/")) { const p = pathname.split("/"); return handleGetSnippet(res, p[4], p[5]); }
-    if (req.method === "DELETE" && pathname.startsWith("/plain/api/delete/")) {
-      const [, , , , id, editKey] = pathname.split("/");
-      return await handleDelete(req, res, id, editKey);
-    }
-    if (pathname === "/api/fgarden/list") return await handleFgardenList(req, res);
-    if (pathname === "/api/fgarden/upload" && req.method === "POST") return await handleFgardenUpload(req, res);
     if (pathname === "/api/rss") return await handleRssFeed(params, res);
     if (pathname === "/api/rss.xml") return await handleRssXml(params, res);
     if (pathname === "/api/history") return handleHistory(params, res);

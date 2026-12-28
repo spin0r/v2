@@ -59,12 +59,8 @@ export function handleStaticRoutes(pathname: string, _req: IncomingMessage, res:
   }
 
   const staticMap: [string | RegExp, string][] = [
-    ["/plain", fs.existsSync(path.join(rootDir, "dist", "plain.html")) ? path.join(rootDir, "dist", "plain.html") : path.join(rootDir, "plain", "index.html")],
-    ["/plain/", fs.existsSync(path.join(rootDir, "dist", "plain.html")) ? path.join(rootDir, "dist", "plain.html") : path.join(rootDir, "plain", "index.html")],
     ["/docs", path.join(rootDir, "docs", "home", "index.html")],
     ["/docs/", path.join(rootDir, "docs", "home", "index.html")],
-    ["/fgarden", fs.existsSync(path.join(rootDir, "dist", "fgarden.html")) ? path.join(rootDir, "dist", "fgarden.html") : path.join(rootDir, "fgarden.html")],
-    ["/fgarden/", fs.existsSync(path.join(rootDir, "dist", "fgarden.html")) ? path.join(rootDir, "dist", "fgarden.html") : path.join(rootDir, "fgarden.html")],
   ];
   for (const [pat, file] of staticMap) {
     if (pathname === pat && fs.existsSync(file)) {
@@ -72,12 +68,6 @@ export function handleStaticRoutes(pathname: string, _req: IncomingMessage, res:
       fs.createReadStream(file).pipe(res);
       return true;
     }
-  }
-
-  if (pathname.startsWith("/plain/edit/")) {
-    let f = path.join(rootDir, "dist", "plain.html");
-    if (!fs.existsSync(f)) f = path.join(rootDir, "plain", "edit.html");
-    if (fs.existsSync(f)) { res.writeHead(200, { "Content-Type": "text/html" }); fs.createReadStream(f).pipe(res); return true; }
   }
 
   const mimeTypes: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg" };

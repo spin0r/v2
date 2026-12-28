@@ -1,6 +1,8 @@
 import axios, { AxiosInstance } from 'axios';
 import * as cheerio from 'cheerio';
 import { IMAGE_HOSTS } from './hosts';
+import { fetchThreadViaVrFeed, getEnv } from './vrFeed';
+import { installAnubisBypass } from './anubis';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
 
@@ -57,10 +59,12 @@ export class ViperGirlsDownloader {
   private session: AxiosInstance;
 
   constructor() {
-    this.session = axios.create({
-      headers: { 'User-Agent': UA },
-      maxRedirects: 5,
-    });
+    this.session = installAnubisBypass(
+      axios.create({
+        headers: { 'User-Agent': UA },
+        maxRedirects: 5,
+      }),
+    );
   }
 
   extractPostsWithTitles(html: string): PostData[] {
@@ -152,6 +156,17 @@ export class ViperGirlsDownloader {
     titleFilter: string | null = null,
     progressCallback: ((current: number, total: number) => void) | null = null,
   ): Promise<[PageData[], number]> {
+    if (getEnv('USE_VR_FEED') === '1' || getEnv('VRIPPER_FEED_URL')) {
+      try {
+        const feedResult = await fetchThreadViaVrFeed(threadUrl, this.session, {
+          titleFilter,
+        });
+        if (feedResult) return feedResult;
+      } catch (err) {
+        console.warn('[VG] vr.php feed failed, falling back to HTML:', (err as Error).message);
+      }
+    }
+
     const baseUrl = threadUrl.replace(/\/page\d+/, '');
     const html = await getPage(baseUrl, this.session);
     if (!html) return [[], 1];
@@ -364,10 +379,12 @@ export class AdultPhotoSetsScraper {
   private session: AxiosInstance;
 
   constructor() {
-    this.session = axios.create({
-      headers: { 'User-Agent': UA, Referer: 'https://adultphotosets.best/' },
-      timeout: 20000,
-    });
+    this.session = installAnubisBypass(
+      axios.create({
+        headers: { 'User-Agent': UA, Referer: 'https://adultphotosets.best/' },
+        timeout: 20000,
+      }),
+    );
   }
 
   private async _post(url: string, data: string): Promise<string | null> {

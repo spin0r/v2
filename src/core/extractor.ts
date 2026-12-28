@@ -1,6 +1,7 @@
 import axios, { AxiosInstance } from "axios";
 import * as cheerio from "cheerio";
 import { HOST_MAP, IMAGE_HOSTS } from "./hosts";
+import { installAnubisBypass } from "./anubis";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
 
@@ -9,11 +10,13 @@ export class ImageHostExtractor {
   private cookies: Record<string, string>;
 
   constructor() {
-    this.client = axios.create({
-      headers: { "User-Agent": UA },
-      timeout: 10000,
-      maxRedirects: 5,
-    });
+    this.client = installAnubisBypass(
+      axios.create({
+        headers: { "User-Agent": UA },
+        timeout: 10000,
+        maxRedirects: 5,
+      })
+    );
     this.cookies = {};
   }
 

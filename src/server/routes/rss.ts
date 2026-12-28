@@ -2,9 +2,64 @@ import axios from "axios";
 import * as cheerio from "cheerio";
 import type { ServerResponse } from "http";
 import { sendJSON } from "../utils.js";
+import { installAnubisBypass } from "../../core/anubis.js";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36";
 const FORUM_URL = "https://vipergirls.to/forums/304-Hardcore-Photo-Sets";
+const FETCH_TIMEOUT_MS = 45000;
+const MAX_ATTEMPTS = 2;
+const CACHE_TTL_MS = 60_000;
+
+const rssClient = installAnubisBypass(
+  axios.create({ timeout: FETCH_TIMEOUT_MS, maxRedirects: 5 }),
+);
+
+let feedCache: { entries: RssEntry[]; fetchedAt: number } | null = null;
+let feedInflight: Promise<RssEntry[]> | null = null;
+
+async function fetchForumEntries(force = false): Promise<RssEntry[]> {
+  if (!force && feedCache && Date.now() - feedCache.fetchedAt < CACHE_TTL_MS) {
+    return feedCache.entries;
+  }
+  if (feedInflight) return feedInflight;
+
+  feedInflight = (async () => {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      try {
+        const resp = await rssClient.get<string>(FORUM_URL, {
+          timeout: FETCH_TIMEOUT_MS,
+          maxRedirects: 5,
+          headers: {
+            "User-Agent": UA,
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.9",
+          },
+        });
+        const entries = parseForumPage(resp.data);
+        if (!entries.length) {
+          throw new Error("Feed page returned no entries");
+        }
+        feedCache = { entries, fetchedAt: Date.now() };
+        return entries;
+      } catch (err) {
+        lastError = err;
+        if (attempt < MAX_ATTEMPTS) {
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+      }
+    }
+    // Serve stale data rather than failing the feed if upstream is briefly down.
+    if (feedCache) return feedCache.entries;
+    throw lastError instanceof Error ? lastError : new Error(String(lastError));
+  })();
+
+  try {
+    return await feedInflight;
+  } finally {
+    feedInflight = null;
+  }
+}
 
 interface RssEntry {
   title: string;
@@ -84,9 +139,14 @@ function parseForumPage(html: string): RssEntry[] {
 
 export async function handleRssFeed(_params: URLSearchParams, res: ServerResponse): Promise<void> {
   try {
-    const resp = await axios.get(FORUM_URL, { timeout: 15000, headers: { "User-Agent": UA } });
-    const entries = parseForumPage(resp.data);
-    sendJSON(res, 200, { ok: true, feedTitle: "Hardcore Photo Sets", feedUpdated: new Date().toISOString(), total: entries.length, entries });
+    const entries = await fetchForumEntries();
+    sendJSON(res, 200, {
+      ok: true,
+      feedTitle: "Hardcore Photo Sets",
+      feedUpdated: new Date(feedCache?.fetchedAt || Date.now()).toISOString(),
+      total: entries.length,
+      entries,
+    });
   } catch (err) {
     sendJSON(res, 500, { ok: false, error: (err as Error).message });
   }
@@ -94,8 +154,7 @@ export async function handleRssFeed(_params: URLSearchParams, res: ServerRespons
 
 export async function handleRssXml(_params: URLSearchParams, res: ServerResponse): Promise<void> {
   try {
-    const resp = await axios.get(FORUM_URL, { timeout: 15000, headers: { "User-Agent": UA } });
-    const entries = parseForumPage(resp.data);
+    const entries = await fetchForumEntries();
     const now = new Date().toISOString();
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 

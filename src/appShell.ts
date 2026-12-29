@@ -142,10 +142,35 @@ function parseCardSortKey(key: string | number): [number, number, number] {
   return [2, 0, 0];
 }
 
+function getCardTimestamp(group: number, primaryIdx: number): number | null {
+  if (group === 0) {
+    const item = (state.resultFilterQuery ? state.allResults[primaryIdx] : state.results[primaryIdx]) ?? state.results[primaryIdx];
+    if (item?.timestamp) return item.timestamp * 1000;
+  } else if (group === 1) {
+    const entry = state.rssEntries[primaryIdx];
+    if (entry?.dateText) {
+      const ms = Date.parse(entry.dateText);
+      if (!isNaN(ms)) return ms;
+    }
+  }
+  return null;
+}
+
 function compareCardKeys(a: string | number, b: string | number): number {
   const [ga, pa, sa] = parseCardSortKey(a);
   const [gb, pb, sb] = parseCardSortKey(b);
-  return ga - gb || pa - pb || sa - sb;
+  if (ga !== gb) return ga - gb;
+
+  // Sort by date ascending (oldest -> newest: 3, 2, 1)
+  const ta = getCardTimestamp(ga, pa);
+  const tb = getCardTimestamp(gb, pb);
+  if (ta !== null && tb !== null && ta !== tb) {
+    return ta - tb;
+  }
+
+  // Fallback: reverse list order (3, 2, 1), keeping sub-posts (0-0, 0-1) in order
+  if (pa !== pb) return pb - pa;
+  return sa - sb;
 }
 
 // ====== COPY ALL CMD BLOCKS ======

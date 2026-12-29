@@ -4,10 +4,12 @@ import { renderHero, renderResults } from "./views/search.ts";
 import { renderHistoryView } from "./views/history.ts";
 import { renderRssView } from "./views/rss.ts";
 import { bindEvents } from "./events.ts";
+import { bindModalEvents } from "./events/modal.ts";
+import { bindCardEvents } from "./events/cards.ts";
 import { toast, svgIcon, formatDate, copyText, getCmdText } from "./utils.ts";
 import { apiSearch } from "./api.ts";
 import type { FetchResult, SearchResult } from "./api.ts";
-import { initScramble, initAnimateLine } from "./effects.ts";
+import { initScramble } from "./effects.ts";
 
 // ====== STATE ======
 export interface AppState {
@@ -58,6 +60,7 @@ export interface AppState {
   // Thread search cache: maps thread URL → cached data
   threadCache: Map<string, { threadData: import("./api.ts").ThreadData; threadId: string }>;
   threadPostsCache: Map<string, Map<number, import("./api.ts").FetchResult>>;
+  sidebarHidden: boolean;
 }
 
 export const state: AppState = {
@@ -114,15 +117,42 @@ export const state: AppState = {
   allResultsProgress: "",
   threadCache: new Map(),
   threadPostsCache: new Map(),
+  sidebarHidden: (() => {
+    try {
+      return localStorage.getItem("sidebarHidden") === "true";
+    } catch {
+      return false;
+    }
+  })(),
 };
 
 let appEl: HTMLElement | null = null;
 let lastView: string | null = null;
 
+function parseCardSortKey(key: string | number): [number, number, number] {
+  if (typeof key === "number") return [0, key, -1];
+  const rssMatch = /^rss-(\d+)(?:-(\d+))?$/.exec(key);
+  if (rssMatch) {
+    return [1, parseInt(rssMatch[1], 10), rssMatch[2] !== undefined ? parseInt(rssMatch[2], 10) : -1];
+  }
+  const cardMatch = /^(\d+)(?:-(\d+))?$/.exec(key);
+  if (cardMatch) {
+    return [0, parseInt(cardMatch[1], 10), cardMatch[2] !== undefined ? parseInt(cardMatch[2], 10) : -1];
+  }
+  return [2, 0, 0];
+}
+
+function compareCardKeys(a: string | number, b: string | number): number {
+  const [ga, pa, sa] = parseCardSortKey(a);
+  const [gb, pb, sb] = parseCardSortKey(b);
+  return ga - gb || pa - pb || sa - sb;
+}
+
 // ====== COPY ALL CMD BLOCKS ======
 export function copyAllCmdBlocks(): void {
   const allTexts: string[] = [];
-  for (const [, result] of state.completedCards) {
+  const sortedCards = [...state.completedCards.entries()].sort(([a], [b]) => compareCardKeys(a, b));
+  for (const [, result] of sortedCards) {
     const text = getCmdText(result);
     if (text) allTexts.push(text);
   }
@@ -134,14 +164,16 @@ export function copyAllCmdBlocks(): void {
       .slice(0, state.threadPage)
       .reduce((s, p) => s + p.posts.length, 0);
     const currentPageEnd = currentPageStart + (d.pages[state.threadPage]?.posts.length || 0);
-    for (const [gidx, result] of state.completedThreadPosts) {
-      if (gidx >= currentPageStart && gidx < currentPageEnd) {
-        const text = getCmdText(result);
-        if (text) allTexts.push(text);
-      }
+    const sortedPosts = [...state.completedThreadPosts.entries()]
+      .filter(([gidx]) => gidx >= currentPageStart && gidx < currentPageEnd)
+      .sort(([a], [b]) => a - b);
+    for (const [, result] of sortedPosts) {
+      const text = getCmdText(result);
+      if (text) allTexts.push(text);
     }
   } else {
-    for (const [, result] of state.completedThreadPosts) {
+    const sortedPosts = [...state.completedThreadPosts.entries()].sort(([a], [b]) => a - b);
+    for (const [, result] of sortedPosts) {
       const text = getCmdText(result);
       if (text) allTexts.push(text);
     }
@@ -265,43 +297,207 @@ export async function exportSearchData(): Promise<void> {
   }
 }
 
+export function renderFloatingDock(): string {
+  if (state.view === "history") return "";
+
+  let completedCount = 0;
+  for (const c of state.completedCards.values()) {
+    if (c.ok && (c.sendCommand || c.dlCommand)) completedCount++;
+  }
+  if (state.threadData) {
+    const d = state.threadData;
+    const currentPageStart = d.pages.slice(0, state.threadPage).reduce((s, p) => s + p.posts.length, 0);
+    const currentPageEnd = currentPageStart + (d.pages[state.threadPage]?.posts.length || 0);
+    for (const [gidx, c] of state.completedThreadPosts.entries()) {
+      if (gidx >= currentPageStart && gidx < currentPageEnd && c.ok && (c.sendCommand || c.dlCommand)) {
+        completedCount++;
+      }
+    }
+  } else {
+    for (const c of state.completedThreadPosts.values()) {
+      if (c.ok && (c.sendCommand || c.dlCommand)) completedCount++;
+    }
+  }
+
+  const activeCount = state.fetchingCards.size + state.fetchingThreadPosts.size;
+  if (completedCount === 0 && activeCount === 0) return "";
+
+  const canExport = state.view === "search" && (state.results.length > 0 || Boolean(state.threadData));
+
+  return `
+    <div class="floating-dock">
+      <div class="floating-dock-count">
+        ${completedCount > 0 ? `<strong>${completedCount}</strong> extracted` : ""}
+        ${completedCount > 0 && activeCount > 0 ? " · " : ""}
+        ${activeCount > 0 ? `<strong>${activeCount}</strong> running` : ""}
+      </div>
+      ${
+        completedCount > 0
+          ? `<button class="floating-dock-btn primary" data-copy-all title="Copy all extracted commands (Ctrl+Shift+C)">
+              ${svgIcon("copy_all")} Copy All <span class="kbd" style="background:rgba(255,255,255,0.16);border-color:transparent;color:#fff">⌘⇧C</span>
+            </button>`
+          : ""
+      }
+      ${
+        canExport
+          ? `<button class="floating-dock-btn" data-export-all title="Export JSON">
+              ${svgIcon("download")} Export
+            </button>`
+          : ""
+      }
+    </div>`;
+}
+
 // ====== RENDER ======
+export function toggleSidebar(): void {
+  state.sidebarHidden = !state.sidebarHidden;
+  try {
+    localStorage.setItem("sidebarHidden", String(state.sidebarHidden));
+  } catch {
+    /* ignore */
+  }
+  const shell = appEl?.querySelector(".workspace-shell");
+  if (shell) {
+    shell.classList.toggle("sidebar-hidden", state.sidebarHidden);
+  } else {
+    render();
+  }
+}
+
+export function renderModalOnly(): void {
+  if (!appEl) return;
+  const modalRoot = appEl.querySelector<HTMLElement>("#modal-root");
+  if (!modalRoot) {
+    render();
+    return;
+  }
+  if (!state.modalData) {
+    const existing = modalRoot.querySelector<HTMLElement>("#modal-overlay");
+    if (existing && !existing.classList.contains("closing")) {
+      existing.classList.add("closing");
+      setTimeout(() => {
+        if (!state.modalData && modalRoot) {
+          modalRoot.innerHTML = "";
+        }
+      }, 160);
+      return;
+    }
+  }
+  modalRoot.innerHTML = renderModal();
+  bindModalEvents(modalRoot);
+}
+
+export function renderFilterResultsOnly(): void {
+  if (!appEl) return;
+  const container = appEl.querySelector<HTMLElement>("#results-content");
+  if (!container) {
+    render();
+    return;
+  }
+  const html = renderResults(true);
+  // Extract inner content of #results-content from renderResults
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const nextContent = tpl.content.querySelector("#results-content");
+  if (!nextContent) {
+    render();
+    return;
+  }
+  container.innerHTML = nextContent.innerHTML;
+  bindCardEvents(container);
+  const copyAllBtn = container.querySelector("#copy-all-btn");
+  if (copyAllBtn) copyAllBtn.addEventListener("click", () => copyAllCmdBlocks());
+  const exportBtn = container.querySelector("#export-btn");
+  if (exportBtn) exportBtn.addEventListener("click", () => exportSearchData());
+}
+
 export function render(): void {
   if (!appEl) return;
   const skipAnim = lastView === state.view;
   lastView = state.view;
 
+  const shellClass = `workspace-shell${state.sidebarHidden ? " sidebar-hidden" : ""}`;
+  const mainClass = `workspace-main${skipAnim ? "" : " view-enter"}`;
   if (state.view === "rss") {
     appEl.innerHTML = `
-      <div class="glow-orb glow-orb-1"></div>
-      <div class="glow-orb glow-orb-2"></div>
-      ${renderNav()}
-      ${renderRssView(skipAnim)}
-      ${renderModal()}
+      <div class="${shellClass}">
+        ${renderNav()}
+        <div class="${mainClass}">${renderRssView(skipAnim)}</div>
+      </div>
+      <div id="dock-root">${renderFloatingDock()}</div>
+      <div id="modal-root">${renderModal()}</div>
     `;
   } else if (state.view === "history") {
     appEl.innerHTML = `
-      <div class="glow-orb glow-orb-1"></div>
-      <div class="glow-orb glow-orb-2"></div>
-      ${renderNav()}
-      ${renderHistoryView(skipAnim)}
-      ${renderModal()}
+      <div class="${shellClass}">
+        ${renderNav()}
+        <div class="${mainClass}">${renderHistoryView(skipAnim)}</div>
+      </div>
+      <div id="dock-root">${renderFloatingDock()}</div>
+      <div id="modal-root">${renderModal()}</div>
     `;
   } else {
     appEl.innerHTML = `
-      <div class="glow-orb glow-orb-1"></div>
-      <div class="glow-orb glow-orb-2"></div>
-      ${renderNav()}
-      ${renderHero(skipAnim)}
-      <main>${renderResults(skipAnim)}</main>
-      ${renderModal()}
+      <div class="${shellClass}">
+        ${renderNav()}
+        <div class="${mainClass}">
+          ${renderHero(skipAnim)}
+          <main>${renderResults(skipAnim)}</main>
+        </div>
+      </div>
+      <div id="dock-root">${renderFloatingDock()}</div>
+      <div id="modal-root">${renderModal()}</div>
     `;
   }
   bindEvents();
-  requestAnimationFrame(() => {
-    if (appEl) {
-      initScramble(appEl);
-      initAnimateLine(appEl);
+}
+
+let keyboardShortcutsBound = false;
+
+function bindKeyboardShortcuts(): void {
+  if (keyboardShortcutsBound) return;
+  keyboardShortcutsBound = true;
+
+  document.addEventListener("keydown", (e) => {
+    const target = e.target as HTMLElement | null;
+    const isTyping = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+
+    // Esc closes drawer
+    if (e.key === "Escape" && state.modalData) {
+      e.preventDefault();
+      state.modalData = null;
+      renderModalOnly();
+      return;
+    }
+
+    // Cmd/Ctrl+K or '/' (when not typing) focuses search
+    if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !isTyping)) {
+      e.preventDefault();
+      if (state.view !== "search") {
+        state.view = "search";
+        render();
+      }
+      requestAnimationFrame(() => {
+        const input = document.querySelector<HTMLInputElement>("#search-input");
+        if (input) {
+          input.focus();
+          input.select();
+        }
+      });
+      return;
+    }
+
+    // Cmd/Ctrl+Shift+C copies all extracted commands
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "c") {
+      e.preventDefault();
+      copyAllCmdBlocks();
+      return;
+    }
+
+    // Cmd/Ctrl+B toggles sidebar
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      toggleSidebar();
     }
   });
 }
@@ -309,5 +505,7 @@ export function render(): void {
 // ====== ENTRY POINT ======
 export function renderApp(el: HTMLElement): void {
   appEl = el;
+  initScramble(el);
+  bindKeyboardShortcuts();
   render();
 }

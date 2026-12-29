@@ -37,7 +37,7 @@ function renderThreadView(): string {
         ${postUrl ? `<button class="action-btn" data-open="${postUrl}" title="Open post in new tab">${svgIcon("external")}</button>` : ""}
         <div class="inline-progress">
           <div class="spinner" style="width:14px;height:14px;border-width:2px"></div>
-          <span class="progress-label">Extracting</span>
+          <span class="progress-label">${fetchInfo?.phase === "local" ? "Local IP…" : "Extracting"}</span>
           <span class="progress-counter" data-thread-progress="${gidx}">${progressText}</span>
         </div>
       </div>`;

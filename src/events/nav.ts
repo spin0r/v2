@@ -1,10 +1,15 @@
-import { state, render, copyAllCmdBlocks, exportSearchData } from "../appShell.ts";
+import { state, render, renderFilterResultsOnly, toggleSidebar, copyAllCmdBlocks, exportSearchData } from "../appShell.ts";
 import { toast } from "../utils.ts";
 import { doSearch, fetchAllResults } from "../views/search.ts";
 import { fetchHistory } from "../views/history.ts";
 import { fetchRssFeed } from "../views/rss.ts";
 
 export function bindNavEvents(appEl: HTMLElement): void {
+  // Sidebar toggle
+  appEl.querySelectorAll("[data-toggle-sidebar]").forEach((btn) => {
+    btn.addEventListener("click", () => toggleSidebar());
+  });
+
   // Nav switching
   const navSearch = appEl.querySelector("#nav-search");
   const navHistory = appEl.querySelector("#nav-history");
@@ -100,18 +105,13 @@ export function bindNavEvents(appEl: HTMLElement): void {
       if (filterInput.value.trim() && !state.allResultsLoaded && !state.allResultsLoading) {
         fetchAllResults();
       }
-      render();
-      // Re-focus and restore cursor after render
-      const restored = document.querySelector<HTMLInputElement>("#result-filter-input");
-      if (restored) {
-        restored.focus();
-        restored.selectionStart = restored.selectionEnd = filterInput.selectionStart ?? restored.value.length;
-      }
+      renderFilterResultsOnly();
     });
     filterInput.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         state.resultFilterQuery = "";
-        render();
+        filterInput.value = "";
+        renderFilterResultsOnly();
       }
     });
   }
@@ -174,14 +174,20 @@ export function bindNavEvents(appEl: HTMLElement): void {
     pageInput.addEventListener("click", (e) => e.stopPropagation());
   }
 
-  // Export button
+  // Export buttons (status bar + floating dock)
   const exportBtn = appEl.querySelector("#export-btn");
   if (exportBtn) exportBtn.addEventListener("click", () => exportSearchData());
+  appEl.querySelectorAll("[data-export-all]").forEach((btn) =>
+    btn.addEventListener("click", () => exportSearchData()),
+  );
 
-  // Copy All button
+  // Copy All buttons (status bar + floating dock)
   const copyAllBtn = appEl.querySelector("#copy-all-btn");
   if (copyAllBtn)
     copyAllBtn.addEventListener("click", () => copyAllCmdBlocks());
+  appEl.querySelectorAll("[data-copy-all]").forEach((btn) =>
+    btn.addEventListener("click", () => copyAllCmdBlocks()),
+  );
 
   // History Pagination
   const histPrev = appEl.querySelector("#hist-prev");

@@ -1,10 +1,17 @@
-import { state, render } from "../appShell.ts";
+import { state, render, renderModalOnly } from "../appShell.ts";
 import { toast, copyText, getCmdText } from "../utils.ts";
+import { runLocalExtraction } from "./modal.ts";
 import {
   apiFetchStream,
   apiScrapeVg,
   apiThreadPostExtractStream,
 } from "../api.ts";
+
+function getCardResult(raw: string): import("../api.ts").FetchResult | undefined {
+  if (state.completedCards.has(raw)) return state.completedCards.get(raw);
+  if (/^\d+$/.test(raw)) return state.completedCards.get(parseInt(raw, 10));
+  return undefined;
+}
 
 export function bindCardEvents(appEl: HTMLElement): void {
   // History view buttons
@@ -15,7 +22,7 @@ export function bindCardEvents(appEl: HTMLElement): void {
       const h = state.historyResults[idx];
       if (h) {
         state.modalData = { ok: true, ...h };
-        render();
+        renderModalOnly();
       }
     });
   });
@@ -205,7 +212,7 @@ export function bindCardEvents(appEl: HTMLElement): void {
           }
         });
         state.fetchingCards.delete(key);
-        const r = state.results[cardIdx];
+        const r = (state.resultFilterQuery ? state.allResults[cardIdx] : state.results[cardIdx]) ?? state.results[cardIdx];
         const result = { ...data, title: data.title || scraped.posts[postIdx]?.title, sourceUrl: data.sourceUrl || r?.url };
         state.completedCards.set(key, result);
         render();
@@ -224,10 +231,10 @@ export function bindCardEvents(appEl: HTMLElement): void {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const raw = btn.dataset.viewCompleted || "";
-      const result = state.completedCards.get(raw) || state.completedCards.get(parseInt(raw));
+      const result = getCardResult(raw);
       if (result) {
         state.modalData = result;
-        render();
+        renderModalOnly();
       }
     });
   });
@@ -237,7 +244,7 @@ export function bindCardEvents(appEl: HTMLElement): void {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const raw = btn.dataset.copyCard || "";
-      const result = state.completedCards.get(raw) || state.completedCards.get(parseInt(raw));
+      const result = getCardResult(raw);
       const text = getCmdText(result);
       if (text) copyText(text);
       else toast("No commands to copy", "error");
@@ -273,39 +280,40 @@ export function bindCardEvents(appEl: HTMLElement): void {
     });
   });
 
-  // Local retry buttons on cards (triggers local fallback via extension)
+  // Local retry buttons on cards (runs in background via extension, no modal)
   appEl.querySelectorAll<HTMLElement>("[data-local-retry-card]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const raw = btn.dataset.localRetryCard || "";
-      const result = state.completedCards.get(raw) || state.completedCards.get(parseInt(raw));
+      const cardKey: string | number = /^\d+$/.test(raw) ? parseInt(raw, 10) : raw;
+      const result = state.completedCards.get(cardKey);
       if (result) {
-        state.modalData = result;
-        render();
-        requestAnimationFrame(() => {
-          const localBtn = document.querySelector<HTMLButtonElement>("#modal-reextract-local");
-          if (localBtn && !localBtn.disabled) localBtn.click();
-        });
+        runLocalExtraction(result, { cardKey });
       }
     });
   });
 
-  // Local retry buttons for inline post extractions
+  // Local retry buttons for inline post extractions & thread posts (runs in background)
   appEl.querySelectorAll<HTMLElement>("[data-local-retry-post]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const key = btn.dataset.localRetryPost || "";
-      const result =
-        state.completedCards.get(key) ||
-        state.completedCards.get(parseInt(key)) ||
-        state.completedThreadPosts.get(parseInt(key));
-      if (result) {
-        state.modalData = result;
-        render();
-        requestAnimationFrame(() => {
-          const localBtn = document.querySelector<HTMLButtonElement>("#modal-reextract-local");
-          if (localBtn && !localBtn.disabled) localBtn.click();
-        });
+      if (state.completedCards.has(key)) {
+        const result = state.completedCards.get(key)!;
+        runLocalExtraction(result, { cardKey: key });
+        return;
+      }
+      if (/^\d+$/.test(key)) {
+        const gidx = parseInt(key, 10);
+        const threadResult = state.completedThreadPosts.get(gidx);
+        if (threadResult) {
+          runLocalExtraction(threadResult, { threadGidx: gidx });
+          return;
+        }
+        const cardResult = state.completedCards.get(gidx);
+        if (cardResult) {
+          runLocalExtraction(cardResult, { cardKey: gidx });
+        }
       }
     });
   });

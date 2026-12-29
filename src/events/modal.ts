@@ -1,6 +1,105 @@
-import { state, render } from "../appShell.ts";
+import { state, render, renderModalOnly } from "../appShell.ts";
 import { toast, copyText } from "../utils.ts";
 import { apiReExtract, apiThreadPostExtractStream } from "../api.ts";
+import type { FetchResult } from "../api.ts";
+
+export async function runLocalExtraction(
+  d: FetchResult,
+  target?: { cardKey?: string | number; threadGidx?: number },
+): Promise<void> {
+  if (!d || !d.failedLinks || !d.failedLinks.length) return;
+
+  // Resolve target cardKey or threadGidx if not explicitly passed
+  let cardKey = target?.cardKey;
+  let threadGidx = target?.threadGidx;
+
+  if (cardKey === undefined && threadGidx === undefined) {
+    for (const [key, val] of state.completedCards.entries()) {
+      if (val === d || (val.title === d.title && val.sourceUrl === d.sourceUrl)) {
+        cardKey = key;
+        break;
+      }
+    }
+    if (cardKey === undefined) {
+      for (const [key, val] of state.completedThreadPosts.entries()) {
+        if (val === d || (val.title === d.title && val.sourceUrl === d.sourceUrl)) {
+          threadGidx = key;
+          break;
+        }
+      }
+    }
+  }
+
+  // Avoid duplicate concurrent local extractions for the same item
+  if (cardKey !== undefined && state.fetchingCards.has(cardKey)) return;
+  if (threadGidx !== undefined && state.fetchingThreadPosts.has(threadGidx)) return;
+
+  const totalFailed = d.failedLinks.length;
+  if (cardKey !== undefined) {
+    state.fetchingCards.set(cardKey, { phase: "local", extracted: 0, total: totalFailed });
+  } else if (threadGidx !== undefined) {
+    state.fetchingThreadPosts.set(threadGidx, { phase: "local", extracted: 0, total: totalFailed });
+  }
+  render();
+
+  try {
+    toast(`⚡ Routing ${totalFailed} links via local extension in background…`);
+    const resolved = await requestLocalExtensionExtraction(
+      d.failedLinks,
+      d.indexedFailedLinks,
+    );
+
+    const recoveredCount =
+      (resolved.resolvedIndexed && resolved.resolvedIndexed.length) ||
+      Object.keys(resolved.resolvedLinks || {}).length;
+
+    if (recoveredCount === 0) {
+      throw new Error("Extension could not resolve any direct image links.");
+    }
+
+    const result = await apiReExtract(
+      d.failedLinks,
+      d.directUrls || [],
+      d.title || "",
+      d.sourceUrl || "",
+      d.hashtag ? d.hashtag.replace("#", "").replace(/_/g, " ").trim() : "",
+      d.indexedFailedLinks || undefined,
+      d.indexedUrls || undefined,
+      resolved.resolvedLinks,
+      resolved.resolvedIndexed,
+    );
+
+    const updated: FetchResult = {
+      ...result,
+      title: result.title || d.title,
+      sourceUrl: result.sourceUrl || d.sourceUrl,
+    };
+
+    if (cardKey !== undefined) {
+      state.fetchingCards.delete(cardKey);
+      state.completedCards.set(cardKey, updated);
+    } else if (threadGidx !== undefined) {
+      state.fetchingThreadPosts.delete(threadGidx);
+      state.completedThreadPosts.set(threadGidx, updated);
+    }
+
+    if (state.modalData === d) {
+      state.modalData = updated;
+    }
+
+    render();
+    if ((result.newlyRecovered ?? 0) > 0) {
+      toast(`✓ Recovered ${result.newlyRecovered} images via Local IP! Now ${result.extracted}/${result.total}`, "success");
+    } else {
+      toast(`No additional images recovered (${result.extracted}/${result.total})`, "error");
+    }
+  } catch (err) {
+    if (cardKey !== undefined) state.fetchingCards.delete(cardKey);
+    if (threadGidx !== undefined) state.fetchingThreadPosts.delete(threadGidx);
+    render();
+    toast(`Local fallback: ${(err as Error).message}`, "error");
+  }
+}
 
 export function bindModalEvents(appEl: HTMLElement): void {
   setupExtensionBridge();
@@ -9,7 +108,7 @@ export function bindModalEvents(appEl: HTMLElement): void {
     overlay.addEventListener("click", (e) => {
       if (e.target === overlay) {
         state.modalData = null;
-        render();
+        renderModalOnly();
       }
     });
   }
@@ -134,7 +233,7 @@ export function bindModalEvents(appEl: HTMLElement): void {
       const result = state.completedThreadPosts.get(gidx);
       if (result) {
         state.modalData = result;
-        render();
+        renderModalOnly();
       }
     });
   });
@@ -143,7 +242,7 @@ export function bindModalEvents(appEl: HTMLElement): void {
   if (modalClose)
     modalClose.addEventListener("click", () => {
       state.modalData = null;
-      render();
+      renderModalOnly();
     });
 
   const modalCopyPaste = appEl.querySelector("#modal-copy-paste");
@@ -215,64 +314,12 @@ export function bindModalEvents(appEl: HTMLElement): void {
   // Re-extract Local (via Local Browser Extension fallback)
   const reextractLocalBtn = appEl.querySelector<HTMLButtonElement>("#modal-reextract-local");
   if (reextractLocalBtn)
-    reextractLocalBtn.addEventListener("click", async () => {
+    reextractLocalBtn.addEventListener("click", () => {
       const d = state.modalData;
       if (!d || !d.failedLinks || !d.failedLinks.length) return;
       reextractLocalBtn.disabled = true;
       reextractLocalBtn.innerHTML = '<div class="spinner" style="width:12px;height:12px;border-width:1.5px"></div> Routing via Local IP…';
-      try {
-        toast(`⚡ Sending ${d.failedLinks.length} blocked links to local browser extension...`);
-        const resolved = await requestLocalExtensionExtraction(
-          d.failedLinks,
-          d.indexedFailedLinks,
-        );
-
-        const recoveredCount =
-          (resolved.resolvedIndexed && resolved.resolvedIndexed.length) ||
-          Object.keys(resolved.resolvedLinks || {}).length;
-
-        if (recoveredCount === 0) {
-          throw new Error("Extension could not resolve any direct image links.");
-        }
-
-        reextractLocalBtn.innerHTML = '<div class="spinner" style="width:12px;height:12px;border-width:1.5px"></div> Merging & Saving…';
-
-        const result = await apiReExtract(
-          d.failedLinks,
-          d.directUrls || [],
-          d.title || "",
-          d.sourceUrl || "",
-          d.hashtag ? d.hashtag.replace("#", "").replace(/_/g, " ").trim() : "",
-          d.indexedFailedLinks || undefined,
-          d.indexedUrls || undefined,
-          resolved.resolvedLinks,
-          resolved.resolvedIndexed,
-        );
-
-        state.modalData = { ...result, title: result.title || d.title, sourceUrl: result.sourceUrl || d.sourceUrl };
-        for (const [key, val] of state.completedCards.entries()) {
-          if (val === d || (val.title === d.title && val.sourceUrl === d.sourceUrl)) {
-            state.completedCards.set(key, state.modalData);
-            break;
-          }
-        }
-        for (const [key, val] of state.completedThreadPosts.entries()) {
-          if (val === d || (val.title === d.title && val.sourceUrl === d.sourceUrl)) {
-            state.completedThreadPosts.set(key, state.modalData);
-            break;
-          }
-        }
-        render();
-        if ((result.newlyRecovered ?? 0) > 0) {
-          toast(`✓ Recovered ${result.newlyRecovered} images via Local IP! Now ${result.extracted}/${result.total}`, "success");
-        } else {
-          toast(`No additional images recovered (${result.extracted}/${result.total})`, "error");
-        }
-      } catch (err) {
-        toast(`Local fallback: ${(err as Error).message}`, "error");
-        reextractLocalBtn.disabled = false;
-        reextractLocalBtn.innerHTML = `⚡ Local Fallback (${d.failedLinks.length})`;
-      }
+      runLocalExtraction(d);
     });
 
   // Re-extract All
@@ -286,18 +333,34 @@ export function bindModalEvents(appEl: HTMLElement): void {
       for (const [key, val] of state.completedCards.entries()) {
         if (val === d || (val.title === d.title && val.sourceUrl === d.sourceUrl)) {
           state.completedCards.delete(key);
-          if (typeof key === "string" && key.includes("-")) {
+          if (typeof key === "string" && key.startsWith("rss-")) {
+            const parts = key.split("-");
+            if (parts.length === 3) {
+              render();
+              requestAnimationFrame(() => {
+                const newBtn = document.querySelector<HTMLElement>(`[data-rss-extract="${parts[1]}"][data-rss-extract-pi="${parts[2]}"]`);
+                if (newBtn) newBtn.click();
+              });
+            } else {
+              state.scrapedCards.delete(key);
+              render();
+              requestAnimationFrame(() => {
+                const newBtn = document.querySelector<HTMLElement>(`[data-rss-fetch="${parts[1]}"]`);
+                if (newBtn) newBtn.click();
+              });
+            }
+          } else if (typeof key === "string" && key.includes("-")) {
             const [cardIdx, postIdx] = key.split("-").map(Number);
             render();
             requestAnimationFrame(() => {
-              const newBtn = appEl.querySelector<HTMLElement>(`[data-card-idx="${cardIdx}"][data-post-idx="${postIdx}"]`);
+              const newBtn = document.querySelector<HTMLElement>(`[data-card-idx="${cardIdx}"][data-post-idx="${postIdx}"]`);
               if (newBtn) newBtn.click();
             });
           } else {
             state.scrapedCards.delete(key);
             render();
             requestAnimationFrame(() => {
-              const newBtn = appEl.querySelector<HTMLElement>(`[data-fetch-idx="${key}"]`);
+              const newBtn = document.querySelector<HTMLElement>(`[data-fetch-idx="${key}"]`);
               if (newBtn) newBtn.click();
             });
           }
@@ -309,13 +372,13 @@ export function bindModalEvents(appEl: HTMLElement): void {
           state.completedThreadPosts.delete(key);
           render();
           requestAnimationFrame(() => {
-            const newBtn = appEl.querySelector<HTMLElement>(`[data-gidx="${key}"]`);
+            const newBtn = document.querySelector<HTMLElement>(`[data-gidx="${key}"]`);
             if (newBtn) newBtn.click();
           });
           return;
         }
       }
-      render();
+      renderModalOnly();
       toast("Could not find the original extraction to retry", "error");
     });
 

@@ -1,4 +1,4 @@
-import { state, render } from "../appShell.ts";
+import { state, render, renderFilterResultsOnly } from "../appShell.ts";
 import {
   svgIcon,
   formatDate,
@@ -20,71 +20,33 @@ const FORUM_NAMES: Record<number, string> = {
   304: "Hardcore Photo Sets",
 };
 
-// ====== HERO ======
-function renderHero(skipAnim: boolean): string {
+// ====== TOP COMMAND BAR ======
+function renderHero(_skipAnim: boolean): string {
   return `
-  <section class="hero ${skipAnim ? "skip-anim" : ""}">
-    <div class="hero-eyebrow">Live search</div>
-    <h1>Find threads,<br><span>instantly.</span></h1>
-    <p class="hero-sub">Search ViperGirls forums and AdultPhotoSets at once. Browse results, copy IDs, open threads — all from one place.</p>
-
-    <div class="tabs">
-      <button class="tab-btn ${state.tab === "vg" ? "active" : ""}" data-tab="vg" id="tab-vg">ViperGirls</button>
-      <button class="tab-btn ${state.tab === "aps" ? "active" : ""}" data-tab="aps" id="tab-aps">AdultPhotoSets</button>
+  <header class="topbar">
+    <button class="sidebar-toggle-btn" data-toggle-sidebar title="${state.sidebarHidden ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+    </button>
+    <div class="search-box">
+      ${svgIcon("search")}
+      <input
+        id="search-input"
+        type="text"
+        placeholder="${state.tab === "vg" ? 'Search ViperGirls threads or paste thread URL…' : 'Search AdultPhotoSets…'}"
+        value="${state.query}"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <span class="kbd" title="Press / or Cmd+K to focus">⌘K</span>
+      <button class="search-btn" id="search-btn" ${state.isNewSearchLoading ? "disabled" : ""}>
+        ${
+          state.isNewSearchLoading
+            ? `<div class="spinner"></div> Searching… <span id="search-timer" class="timer-badge">${state.searchElapsed || "0.0"}s</span>`
+            : `${svgIcon("arrow_right")} Search`
+        }
+      </button>
     </div>
-
-    ${
-      state.tab === "vg"
-        ? `
-    <div class="forum-toggles">
-      <span class="forum-toggles-label">Forums:</span>
-      ${[
-        { id: 238, name: "238-Hardcore-Photo-Sets-(Archive)" },
-        { id: 268, name: "268-Scene-Photos" },
-        { id: 302, name: "302-Softcore-Photo-Sets" },
-        { id: 303, name: "303-Artistic-Photo-Sets" },
-        { id: 304, name: "304-Hardcore-Photo-Sets" },
-      ]
-        .map(
-          (f) => `
-        <button class="forum-toggle ${state.vgForums.has(f.id) ? "active" : ""}" data-forum-id="${f.id}" id="forum-toggle-${f.id}">
-          ${f.name}
-        </button>
-      `,
-        )
-        .join("")}
-    </div>`
-        : ""
-    }
-
-    <div class="search-wrap">
-      <div class="search-box">
-        ${svgIcon("search")}
-        <input
-          id="search-input"
-          type="text"
-          placeholder="${state.tab === "vg" ? 'Search VG threads… e.g. "blake blossom"' : 'Search APS sets… e.g. "eve sweet"'}"
-          value="${state.query}"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <button class="search-btn" id="search-btn" ${state.isNewSearchLoading ? "disabled" : ""}>
-          ${
-            state.isNewSearchLoading
-              ? `<div class="spinner"></div> Searching… <span id="search-timer" class="timer-badge">${state.searchElapsed || "0.0"}s</span>`
-              : `${svgIcon("arrow_right")} Search`
-          }
-        </button>
-      </div>
-      <div class="search-hints">
-        <span class="hint-label">Try:</span>
-        <span class="hint-chip" data-hint="blake blossom">blake blossom</span>
-        <span class="hint-chip" data-hint="riley reid">riley reid</span>
-        <span class="hint-chip" data-hint="lexi luna">lexi luna</span>
-        <span class="hint-chip" data-hint="eve sweet">eve sweet</span>
-      </div>
-    </div>
-  </section>`;
+  </header>`;
 }
 
 // ====== SKELETON ======
@@ -127,8 +89,8 @@ function renderCard(r: SearchResult, idx: number): string {
         <button class="action-btn" data-open="${r.url}" title="Open thread">${svgIcon("external")}</button>
         <div class="inline-progress">
           <div class="spinner" style="width:14px;height:14px;border-width:2px"></div>
-          <span class="progress-label">${phase === "extracting" ? "Extracting" : "Scraping…"}</span>
-          ${phase === "extracting" ? `<span class="progress-counter" data-fetch-progress="${idx}">${progressText}</span>` : ""}
+          <span class="progress-label">${phase === "local" ? "Local IP…" : phase === "extracting" ? "Extracting" : "Scraping…"}</span>
+          ${phase === "extracting" || phase === "local" ? `<span class="progress-counter" data-fetch-progress="${idx}">${progressText}</span>` : ""}
         </div>
       </div>`;
   } else if (isCompleted && completedData) {
@@ -154,7 +116,7 @@ function renderCard(r: SearchResult, idx: number): string {
         let postBtn: string;
         if (postFetchInfo) {
           const phase = postFetchInfo.phase || "extracting";
-          const txt = phase === "extracting" ? `${postFetchInfo.extracted ?? 0}/${postFetchInfo.total ?? "?"}` : "Scraping…";
+          const txt = phase === "local" ? "Local IP…" : phase === "extracting" ? `${postFetchInfo.extracted ?? 0}/${postFetchInfo.total ?? "?"}` : "Scraping…";
           postBtn = `<div class="inline-progress" style="padding:3px 8px">
           <div class="spinner" style="width:10px;height:10px;border-width:1.5px"></div>
           <span class="progress-counter" data-fetch-progress="${idx}-${pi}" style="font-size:11px">${txt}</span>
@@ -329,7 +291,7 @@ function renderResults(skipAnim = false): string {
           spellcheck="false"
         />
         ${state.allResultsLoading
-          ? `<span class="filter-divider-meta loading"><div class="spinner"></div>${state.allResultsProgress || 'Loading…'}</span>`
+          ? `<span class="filter-divider-meta loading"><div class="spinner"></div><span id="result-filter-progress">${state.allResultsProgress || 'Loading…'}</span></span>`
           : isFiltering
             ? `<span class="filter-divider-meta matches">${matchCount} match${matchCount === 1 ? '' : 'es'}</span><button class="filter-divider-clear" id="result-filter-clear" title="Clear (Esc)">✕</button>`
             : ''
@@ -395,7 +357,21 @@ function renderResults(skipAnim = false): string {
     }
   }
 
-  if (!state.query && !state.loading) return "";
+  if (!state.query && !state.loading) {
+    return `
+      <div class="empty-workspace">
+        <div class="empty-workspace-eyebrow">Viper Workspace</div>
+        <h1>Search &amp; extract threads</h1>
+        <p>Search ViperGirls or AdultPhotoSets, paste a direct thread URL, and extract image links in the background.</p>
+        <div class="search-hints">
+          <span class="hint-label">Try:</span>
+          <span class="hint-chip" data-hint="blake blossom">blake blossom</span>
+          <span class="hint-chip" data-hint="riley reid">riley reid</span>
+          <span class="hint-chip" data-hint="lexi luna">lexi luna</span>
+          <span class="hint-chip" data-hint="eve sweet">eve sweet</span>
+        </div>
+      </div>`;
+  }
 
   if (state.isNewSearchLoading) {
     return listHtml;
@@ -432,7 +408,7 @@ function renderResults(skipAnim = false): string {
     </div>
     ${filterTogglesHtml}
     ${filterStripHtml}
-    ${listHtml}`;
+    <div id="results-content">${listHtml}</div>`;
 }
 
 // ====== SEARCH ======
@@ -538,12 +514,7 @@ async function doSearch(query: string, page = 1, isNewSearch = true): Promise<vo
     const forums = state.tab === "vg" ? [...state.vgForums] : undefined;
     const filterForums = state.tab === "vg" ? [...state.visibleCategories] : undefined;
     
-    // Ensure a minimum 300ms loading time for smooth skeleton fade animations
-    // instead of an instantaneous harsh blink when loading from cache.
-    const [data] = await Promise.all([
-      apiSearch(state.tab, query, page, forums, filterForums),
-      new Promise((resolve) => setTimeout(resolve, 300)),
-    ]);
+    const data = await apiSearch(state.tab, query, page, forums, filterForums);
     state.results = data.results || [];
     state.totalResults = data.total || state.results.length;
     state.totalUnfiltered = data.totalUnfiltered || state.totalResults;
@@ -602,44 +573,40 @@ async function fetchAllResults(): Promise<void> {
   const currentPage = state.page;
 
   try {
-    for (let p = 1; p <= totalPages; p++) {
+    const remainingPages = Array.from({ length: totalPages }, (_, i) => i + 1).filter((p) => p !== currentPage);
+    let completedCount = 1;
+    const concurrency = 3;
+    for (let i = 0; i < remainingPages.length; i += concurrency) {
       if (abort.signal.aborted) return;
-      if (p === currentPage) continue; // Already have this page
-
-      const data = await apiSearch(tab, query, p, forums, filterForums);
+      const batch = remainingPages.slice(i, i + concurrency);
+      const batchResults = await Promise.all(
+        batch.map((p) => apiSearch(tab, query, p, forums, filterForums)),
+      );
       if (abort.signal.aborted) return;
 
-      // Merge results (insert at correct position)
-      const pageResults = data.results || [];
-      // Simple append — we'll sort by original page order
-      state.allResults.push(...pageResults);
-      state.allResultsProgress = `${Math.min(p + (p > currentPage ? 0 : 1), totalPages)}/${totalPages} pages`;
-      render();
-      // Re-focus filter input after render
-      const restored = document.querySelector<HTMLInputElement>("#result-filter-input");
-      if (restored) {
-        restored.focus();
-        restored.selectionStart = restored.selectionEnd = restored.value.length;
+      for (const data of batchResults) {
+        state.allResults.push(...(data.results || []));
+        completedCount++;
       }
+      state.allResultsProgress = `${completedCount}/${totalPages} pages`;
+      const progEl = document.querySelector("#result-filter-progress");
+      if (progEl) progEl.textContent = state.allResultsProgress;
     }
 
     if (!abort.signal.aborted) {
       state.allResultsLoaded = true;
       state.allResultsLoading = false;
       state.allResultsProgress = "";
-      render();
-      const restored = document.querySelector<HTMLInputElement>("#result-filter-input");
-      if (restored) {
-        restored.focus();
-        restored.selectionStart = restored.selectionEnd = restored.value.length;
-      }
+      renderFilterResultsOnly();
+      const progEl = document.querySelector("#result-filter-progress");
+      if (progEl) progEl.textContent = "";
       toast(`Loaded all ${state.allResults.length} results for filtering`, "success");
     }
   } catch (err) {
     if (!abort.signal.aborted) {
       state.allResultsLoading = false;
       state.allResultsProgress = "";
-      render();
+      renderFilterResultsOnly();
       toast(`Failed to load all results: ${(err as Error).message}`, "error");
     }
   }

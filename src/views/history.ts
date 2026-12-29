@@ -34,13 +34,17 @@ function renderHistoryCard(h: import("../api.ts").HistoryEntry, idx: number): st
   </div>`;
 }
 
-function renderHistoryView(skipAnim: boolean): string {
+function renderHistoryView(_skipAnim: boolean): string {
   const header = `
-  <section class="hero ${skipAnim ? "skip-anim" : ""}" style="padding-bottom:40px">
-    <div class="hero-eyebrow">Extraction log</div>
-    <h1>History</h1>
-    <p class="hero-sub">All previously extracted threads, available to everyone.</p>
-  </section>`;
+  <header class="topbar">
+    <button class="sidebar-toggle-btn" data-toggle-sidebar title="${state.sidebarHidden ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+    </button>
+    <div class="status-info" style="flex:1">
+      <strong style="color:var(--text);font-size:13.5px">History</strong>
+      <span>All previously extracted threads</span>
+    </div>
+  </header>`;
 
   let body: string;
   if (state.historyLoading) {

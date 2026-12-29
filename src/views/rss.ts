@@ -28,8 +28,8 @@ function renderRssCard(entry: RssEntry, idx: number): string {
       <div class="result-actions">
         <div class="inline-progress">
           <div class="spinner" style="width:14px;height:14px;border-width:2px"></div>
-          <span class="progress-label">${phase === "extracting" ? "Extracting" : "Scraping…"}</span>
-          ${phase === "extracting" ? `<span class="progress-counter" data-fetch-progress="${rssKey}">${progressText}</span>` : ""}
+          <span class="progress-label">${phase === "local" ? "Local IP…" : phase === "extracting" ? "Extracting" : "Scraping…"}</span>
+          ${phase === "extracting" || phase === "local" ? `<span class="progress-counter" data-fetch-progress="${rssKey}">${progressText}</span>` : ""}
         </div>
       </div>`;
   } else if (isCompleted && completedData) {
@@ -40,7 +40,8 @@ function renderRssCard(entry: RssEntry, idx: number): string {
     actionsHtml = `
       <div class="result-actions">
         <button class="action-btn" data-open="${entry.link}" title="Open thread">${svgIcon("external")}</button>
-        ${!ok ? `<button class="action-btn retry-btn" data-rss-retry="${idx}" title="Retry extraction">↻ Retry</button>` : ""}
+        ${hasFailedLinks ? `<button class="action-btn local-retry-btn" data-local-retry-card="${rssKey}" title="Resolve ${completedData.failedLinks!.length} blocked links via local extension">⚡ Local (${completedData.failedLinks!.length})</button>` : ""}
+        ${!ok && !hasFailedLinks ? `<button class="action-btn retry-btn" data-rss-retry="${idx}" title="Retry extraction">↻ Retry</button>` : ""}
         ${ok && (completedData.sendCommand || completedData.dlCommand) ? `<button class="action-btn copy-cmd-btn" data-copy-card="${rssKey}" title="Copy commands">${svgIcon("copy")}</button>` : ""}
         <button class="action-btn ${ok ? (hasFailedLinks ? "done-warn" : "done") : "done-error"}" data-view-completed="${rssKey}" title="${ok ? (hasFailedLinks ? `${completedData.failed} images failed` : "View result") : errMsg}">
           ${ok ? "✓" : isImgNotFound ? "× Not found" : "× Error"} ${ok ? `${completedData.extracted}/${completedData.total}` : ""}${hasFailedLinks ? ` <span style="color:#f87171;font-size:10px">(${completedData.failed} failed)</span>` : ""}
@@ -55,7 +56,7 @@ function renderRssCard(entry: RssEntry, idx: number): string {
         let postBtn: string;
         if (postFetchInfo) {
           const phase = postFetchInfo.phase || "extracting";
-          const txt = phase === "extracting" ? `${postFetchInfo.extracted ?? 0}/${postFetchInfo.total ?? "?"}` : "Scraping…";
+          const txt = phase === "local" ? "Local IP…" : phase === "extracting" ? `${postFetchInfo.extracted ?? 0}/${postFetchInfo.total ?? "?"}` : "Scraping…";
           postBtn = `<div class="inline-progress" style="padding:3px 8px">
           <div class="spinner" style="width:10px;height:10px;border-width:1.5px"></div>
           <span class="progress-counter" data-fetch-progress="${postKey}" style="font-size:11px">${txt}</span>
@@ -121,14 +122,18 @@ function renderRssCard(entry: RssEntry, idx: number): string {
   </div>`;
 }
 
-function renderRssView(skipAnim: boolean): string {
+function renderRssView(_skipAnim: boolean): string {
   const header = `
-  <section class="hero ${skipAnim ? "skip-anim" : ""}" style="padding-bottom:40px">
-    <div class="hero-eyebrow">Live feed</div>
-    <h1>Latest<br><span>Releases</span></h1>
-    <p class="hero-sub">Real-time RSS feed from Viper forums — newest photo set threads, auto-refreshed.</p>
-    ${state.rssFeedUpdated ? `<div class="rss-updated-badge">Updated ${formatRssDate(state.rssFeedUpdated)}</div>` : ""}
-  </section>`;
+  <header class="topbar">
+    <button class="sidebar-toggle-btn" data-toggle-sidebar title="${state.sidebarHidden ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+    </button>
+    <div class="status-info" style="flex:1">
+      <strong style="color:var(--text);font-size:13.5px">RSS Feed</strong>
+      <span>Latest releases from Viper forums</span>
+    </div>
+    ${state.rssFeedUpdated ? `<span class="result-date">Updated ${formatRssDate(state.rssFeedUpdated)}</span>` : ""}
+  </header>`;
 
   let body: string;
   if (state.rssLoading) {

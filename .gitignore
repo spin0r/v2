@@ -27,8 +27,6 @@ dist-ssr
 
 # Project-specific
 data/history.json
-data/plain/
-plainraw/
 viper-search-*.json
 v2.svg
 snake-svgrepo-com.svg

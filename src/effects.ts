@@ -33,10 +33,23 @@ export function unscramble(el: ScrambleElement): void {
   el.textContent = el.dataset.originalText || el.textContent;
 }
 
+const delegatedRoots = new WeakSet<HTMLElement>();
+
 export function initScramble(root: Document | HTMLElement = document): void {
-  root.querySelectorAll<ScrambleElement>('.glitch, [data-effect="scramble"]').forEach((el) => {
-    el.addEventListener("mouseenter", () => scramble(el));
-    el.addEventListener("mouseleave", () => unscramble(el));
+  if (!(root instanceof HTMLElement)) return;
+  if (delegatedRoots.has(root)) return;
+  delegatedRoots.add(root);
+
+  root.addEventListener("mouseover", (e) => {
+    const target = (e.target as HTMLElement | null)?.closest<ScrambleElement>('.glitch, [data-effect="scramble"]');
+    if (!target || target.contains(e.relatedTarget as Node | null)) return;
+    scramble(target);
+  });
+
+  root.addEventListener("mouseout", (e) => {
+    const target = (e.target as HTMLElement | null)?.closest<ScrambleElement>('.glitch, [data-effect="scramble"]');
+    if (!target || target.contains(e.relatedTarget as Node | null)) return;
+    unscramble(target);
   });
 }
 

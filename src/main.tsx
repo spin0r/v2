@@ -1,4 +1,4 @@
-import './styles/globals.css';
+import './styles/app.css';
 import { renderApp } from './appShell.ts';
 
 const el = document.getElementById('app');

@@ -1,6 +1,6 @@
 import { renderNav } from "./components/nav.ts";
 import { renderModal } from "./components/modal.ts";
-import { renderHero, renderResults } from "./views/search.ts";
+import { renderHero, renderResults, doSearch, fetchAllResults } from "./views/search.ts";
 import { renderHistoryView } from "./views/history.ts";
 import { renderRssView } from "./views/rss.ts";
 import { bindEvents } from "./events.ts";
@@ -60,7 +60,6 @@ export interface AppState {
   // Thread search cache: maps thread URL → cached data
   threadCache: Map<string, { threadData: import("./api.ts").ThreadData; threadId: string }>;
   threadPostsCache: Map<string, Map<number, import("./api.ts").FetchResult>>;
-  sidebarHidden: boolean;
 }
 
 export const state: AppState = {
@@ -117,13 +116,6 @@ export const state: AppState = {
   allResultsProgress: "",
   threadCache: new Map(),
   threadPostsCache: new Map(),
-  sidebarHidden: (() => {
-    try {
-      return localStorage.getItem("sidebarHidden") === "true";
-    } catch {
-      return false;
-    }
-  })(),
 };
 
 let appEl: HTMLElement | null = null;
@@ -374,21 +366,6 @@ export function renderFloatingDock(): string {
 }
 
 // ====== RENDER ======
-export function toggleSidebar(): void {
-  state.sidebarHidden = !state.sidebarHidden;
-  try {
-    localStorage.setItem("sidebarHidden", String(state.sidebarHidden));
-  } catch {
-    /* ignore */
-  }
-  const shell = appEl?.querySelector(".workspace-shell");
-  if (shell) {
-    shell.classList.toggle("sidebar-hidden", state.sidebarHidden);
-  } else {
-    render();
-  }
-}
-
 export function renderModalOnly(): void {
   if (!appEl) return;
   const modalRoot = appEl.querySelector<HTMLElement>("#modal-root");
@@ -441,11 +418,133 @@ export function render(): void {
   const skipAnim = lastView === state.view;
   lastView = state.view;
 
-  const shellClass = `workspace-shell${state.sidebarHidden ? " sidebar-hidden" : ""}`;
+  // Fast in-place update when staying on the same view (avoids flashing nav/command bar)
+  if (skipAnim && state.view === "search") {
+    const mainEl = appEl.querySelector<HTMLElement>(".workspace-main > main");
+    const dockRoot = appEl.querySelector<HTMLElement>("#dock-root");
+    const queuePill = appEl.querySelector<HTMLElement>(".top-nav .queue-pill");
+    const commandHeader = appEl.querySelector<HTMLElement>(".command-header");
+    if (mainEl && dockRoot && commandHeader) {
+      // Update queue pill
+      if (queuePill) {
+        const activeCount = state.fetchingCards.size + state.fetchingThreadPosts.size;
+        let readyCount = 0;
+        for (const c of state.completedCards.values()) {
+          if (c.ok && (c.sendCommand || c.dlCommand)) readyCount++;
+        }
+        for (const c of state.completedThreadPosts.values()) {
+          if (c.ok && (c.sendCommand || c.dlCommand)) readyCount++;
+        }
+        queuePill.innerHTML = `${activeCount > 0 ? '<span class="status-dot-live"></span>' : ""}<span><strong>${activeCount}</strong> active</span><span style="opacity:0.35">·</span><span><strong>${readyCount}</strong> ready</span>`;
+      }
+      // Update search button state without wiping input focus
+      const searchBtn = commandHeader.querySelector<HTMLButtonElement>("#search-btn");
+      if (searchBtn) {
+        searchBtn.disabled = state.isNewSearchLoading;
+        searchBtn.innerHTML = state.isNewSearchLoading
+          ? `<div class="spinner"></div> Searching… <span id="search-timer" class="timer-badge">${state.searchElapsed || "0.0"}s</span>`
+          : `${svgIcon("arrow_right")} Search`;
+      }
+      // Update tabs & forum pills
+      commandHeader.querySelectorAll<HTMLElement>(".tab-btn[data-tab]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === state.tab);
+      });
+      const forumStrip = commandHeader.querySelector<HTMLElement>(".forum-pill-strip");
+      if (forumStrip) {
+        forumStrip.style.display = state.tab === "vg" ? "flex" : "none";
+      }
+      commandHeader.querySelectorAll<HTMLElement>(".forum-toggle[data-forum-id]").forEach((b) => {
+        const id = parseInt(b.dataset.forumId || "0", 10);
+        b.classList.toggle("active", state.vgForums.has(id));
+      });
+      // Update main results & dock
+      mainEl.innerHTML = renderResults(true);
+      dockRoot.innerHTML = renderFloatingDock();
+      bindCardEvents(mainEl);
+      bindModalEvents(mainEl);
+      const exportBtn = mainEl.querySelector("#export-btn");
+      if (exportBtn) exportBtn.addEventListener("click", () => exportSearchData());
+      const copyAllBtn = mainEl.querySelector("#copy-all-btn");
+      if (copyAllBtn) copyAllBtn.addEventListener("click", () => copyAllCmdBlocks());
+      dockRoot.querySelectorAll("[data-copy-all]").forEach((btn) =>
+        btn.addEventListener("click", () => copyAllCmdBlocks()),
+      );
+      dockRoot.querySelectorAll("[data-export-all]").forEach((btn) =>
+        btn.addEventListener("click", () => exportSearchData()),
+      );
+      // Re-bind pagination, filter, and hint chips inside main
+      const filterInput = mainEl.querySelector<HTMLInputElement>("#result-filter-input");
+      if (filterInput) {
+        filterInput.addEventListener("input", () => {
+          state.resultFilterQuery = filterInput.value;
+          if (filterInput.value.trim() && !state.allResultsLoaded && !state.allResultsLoading) {
+            fetchAllResults();
+          }
+          renderFilterResultsOnly();
+        });
+        filterInput.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            state.resultFilterQuery = "";
+            filterInput.value = "";
+            renderFilterResultsOnly();
+          }
+        });
+      }
+      const filterClear = mainEl.querySelector("#result-filter-clear");
+      if (filterClear) {
+        filterClear.addEventListener("click", () => {
+          state.resultFilterQuery = "";
+          render();
+        });
+      }
+      mainEl.querySelectorAll<HTMLElement>(".filter-toggle[data-filter-forum]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const fid = parseInt(btn.dataset.filterForum || "0", 10);
+          if (!fid) return;
+          if (state.visibleCategories.has(fid)) {
+            if (state.visibleCategories.size <= 1) {
+              toast("At least one forum must be visible", "error");
+              return;
+            }
+            state.visibleCategories.delete(fid);
+          } else {
+            state.visibleCategories.add(fid);
+          }
+          doSearch(state.query, 1, false);
+        });
+      });
+      mainEl.querySelectorAll<HTMLElement>(".hint-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const q = chip.dataset.hint || "";
+          doSearch(q);
+        });
+      });
+      const first = mainEl.querySelector("#first-page");
+      const prev = mainEl.querySelector("#prev-page");
+      const next = mainEl.querySelector("#next-page");
+      const last = mainEl.querySelector("#last-page");
+      const pageInput = mainEl.querySelector<HTMLInputElement>("#page-input");
+      if (first) first.addEventListener("click", () => doSearch(state.query, 1, false));
+      if (prev) prev.addEventListener("click", () => doSearch(state.query, state.page - 1, false));
+      if (next) next.addEventListener("click", () => doSearch(state.query, state.page + 1, false));
+      if (last) last.addEventListener("click", () => doSearch(state.query, state.totalPages, false));
+      if (pageInput) {
+        pageInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            const p = Math.max(1, Math.min(parseInt(pageInput.value) || 1, state.totalPages));
+            doSearch(state.query, p, false);
+          }
+        });
+        pageInput.addEventListener("click", (e) => e.stopPropagation());
+      }
+      return;
+    }
+  }
+
   const mainClass = `workspace-main${skipAnim ? "" : " view-enter"}`;
   if (state.view === "rss") {
     appEl.innerHTML = `
-      <div class="${shellClass}">
+      <div class="app-shell">
         ${renderNav()}
         <div class="${mainClass}">${renderRssView(skipAnim)}</div>
       </div>
@@ -454,7 +553,7 @@ export function render(): void {
     `;
   } else if (state.view === "history") {
     appEl.innerHTML = `
-      <div class="${shellClass}">
+      <div class="app-shell">
         ${renderNav()}
         <div class="${mainClass}">${renderHistoryView(skipAnim)}</div>
       </div>
@@ -463,7 +562,7 @@ export function render(): void {
     `;
   } else {
     appEl.innerHTML = `
-      <div class="${shellClass}">
+      <div class="app-shell">
         ${renderNav()}
         <div class="${mainClass}">
           ${renderHero(skipAnim)}
@@ -516,13 +615,6 @@ function bindKeyboardShortcuts(): void {
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "c") {
       e.preventDefault();
       copyAllCmdBlocks();
-      return;
-    }
-
-    // Cmd/Ctrl+B toggles sidebar
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b") {
-      e.preventDefault();
-      toggleSidebar();
     }
   });
 }

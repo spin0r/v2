@@ -20,33 +20,60 @@ const FORUM_NAMES: Record<number, string> = {
   304: "Hardcore Photo Sets",
 };
 
-// ====== TOP COMMAND BAR ======
+// ====== COMMAND SEARCH BAR ======
 function renderHero(_skipAnim: boolean): string {
   return `
-  <header class="topbar">
-    <button class="sidebar-toggle-btn" data-toggle-sidebar title="${state.sidebarHidden ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
-    </button>
-    <div class="search-box">
-      ${svgIcon("search")}
-      <input
-        id="search-input"
-        type="text"
-        placeholder="${state.tab === "vg" ? 'Search ViperGirls threads or paste thread URL…' : 'Search AdultPhotoSets…'}"
-        value="${state.query}"
-        autocomplete="off"
-        spellcheck="false"
-      />
-      <span class="kbd" title="Press / or Cmd+K to focus">⌘K</span>
-      <button class="search-btn" id="search-btn" ${state.isNewSearchLoading ? "disabled" : ""}>
-        ${
-          state.isNewSearchLoading
-            ? `<div class="spinner"></div> Searching… <span id="search-timer" class="timer-badge">${state.searchElapsed || "0.0"}s</span>`
-            : `${svgIcon("arrow_right")} Search`
-        }
-      </button>
+  <section class="command-header">
+    <div class="command-bar">
+      <div class="tabs">
+        <button class="tab-btn ${state.tab === "vg" ? "active" : ""}" data-tab="vg" id="tab-vg">VG</button>
+        <button class="tab-btn ${state.tab === "aps" ? "active" : ""}" data-tab="aps" id="tab-aps">APS</button>
+      </div>
+      <div class="search-box">
+        ${svgIcon("search")}
+        <input
+          id="search-input"
+          type="text"
+          placeholder="${state.tab === "vg" ? 'Search ViperGirls threads or paste thread URL…' : 'Search AdultPhotoSets…'}"
+          value="${state.query}"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <span class="kbd" title="Press / or Cmd+K to focus">⌘K</span>
+        <button class="search-btn" id="search-btn" ${state.isNewSearchLoading ? "disabled" : ""}>
+          ${
+            state.isNewSearchLoading
+              ? `<div class="spinner"></div> Searching… <span id="search-timer" class="timer-badge">${state.searchElapsed || "0.0"}s</span>`
+              : `${svgIcon("arrow_right")} Search`
+          }
+        </button>
+      </div>
     </div>
-  </header>`;
+    ${
+      state.tab === "vg"
+        ? `
+    <div class="forum-pill-strip">
+      <span class="forum-strip-label">Forums:</span>
+      ${[
+        { id: 238, name: "238 · Hardcore (Arch)" },
+        { id: 268, name: "268 · Scene Photos" },
+        { id: 302, name: "302 · Softcore" },
+        { id: 303, name: "303 · Artistic" },
+        { id: 304, name: "304 · Hardcore" },
+      ]
+        .map(
+          (f) => `
+        <button class="forum-toggle ${state.vgForums.has(f.id) ? "active" : ""}" data-forum-id="${f.id}" id="forum-toggle-${f.id}">
+          <span class="forum-dot"></span>
+          ${f.name}
+        </button>
+      `,
+        )
+        .join("")}
+    </div>`
+        : ""
+    }
+  </section>`;
 }
 
 // ====== SKELETON ======
@@ -326,7 +353,7 @@ function renderResults(skipAnim = false): string {
   } else if (!state.results.length && state.query) {
     listHtml = `
       <div class="empty-state">
-        <div class="icon">🔍</div>
+        <div class="empty-icon-box">${svgIcon("search")}</div>
         <h3>No results found</h3>
         <p>Try a different search term or switch tabs.</p>
       </div>`;
@@ -341,7 +368,7 @@ function renderResults(skipAnim = false): string {
       if (filteredResults.length === 0) {
         listHtml = `
           <div class="empty-state">
-            <div class="icon">🔎</div>
+            <div class="empty-icon-box">${svgIcon("search")}</div>
             <h3>No matches for "${state.resultFilterQuery}"</h3>
             <p>Try a different keyword or clear the filter.</p>
           </div>`;
@@ -360,15 +387,26 @@ function renderResults(skipAnim = false): string {
   if (!state.query && !state.loading) {
     return `
       <div class="empty-workspace">
-        <div class="empty-workspace-eyebrow">Viper Workspace</div>
-        <h1>Search &amp; extract threads</h1>
-        <p>Search ViperGirls or AdultPhotoSets, paste a direct thread URL, and extract image links in the background.</p>
+        <div class="empty-workspace-header">
+          <div class="empty-icon-box">${svgIcon("sparkles")}</div>
+          <div>
+            <div class="empty-workspace-eyebrow">Viper Workspace</div>
+            <h1>Search &amp; extract threads</h1>
+          </div>
+        </div>
+        <p>Search ViperGirls or AdultPhotoSets, paste a direct thread URL, and extract image links in the background without blocking your workflow.</p>
         <div class="search-hints">
-          <span class="hint-label">Try:</span>
+          <span class="hint-label">Quick search:</span>
           <span class="hint-chip" data-hint="blake blossom">blake blossom</span>
           <span class="hint-chip" data-hint="riley reid">riley reid</span>
           <span class="hint-chip" data-hint="lexi luna">lexi luna</span>
           <span class="hint-chip" data-hint="eve sweet">eve sweet</span>
+        </div>
+        <div class="shortcut-grid">
+          <div class="shortcut-item"><span class="kbd">⌘K</span><span>Focus search</span></div>
+          <div class="shortcut-item"><span class="kbd">/</span><span>Quick search</span></div>
+          <div class="shortcut-item"><span class="kbd">⌘⇧C</span><span>Copy all</span></div>
+          <div class="shortcut-item"><span class="kbd">Esc</span><span>Close drawer</span></div>
         </div>
       </div>`;
   }

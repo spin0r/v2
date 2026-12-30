@@ -124,16 +124,13 @@ function renderRssCard(entry: RssEntry, idx: number): string {
 
 function renderRssView(_skipAnim: boolean): string {
   const header = `
-  <header class="topbar">
-    <button class="sidebar-toggle-btn" data-toggle-sidebar title="${state.sidebarHidden ? "Show sidebar (Ctrl+B)" : "Hide sidebar (Ctrl+B)"}">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
-    </button>
-    <div class="status-info" style="flex:1">
-      <strong style="color:var(--text);font-size:13.5px">RSS Feed</strong>
+  <div class="view-header">
+    <div class="view-header-title">
+      <h2>RSS Feed</h2>
       <span>Latest releases from Viper forums</span>
     </div>
     ${state.rssFeedUpdated ? `<span class="result-date">Updated ${formatRssDate(state.rssFeedUpdated)}</span>` : ""}
-  </header>`;
+  </div>`;
 
   let body: string;
   if (state.rssLoading) {
@@ -141,7 +138,7 @@ function renderRssView(_skipAnim: boolean): string {
   } else if (state.rssError) {
     body = `
       <div class="empty-state">
-        <div class="icon">⚠️</div>
+        <div class="empty-icon-box">${svgIcon("alert")}</div>
         <h3>Feed Error</h3>
         <p>${state.rssError}</p>
         <button class="action-btn primary" id="rss-retry" style="margin-top:16px">↻ Retry</button>
@@ -149,7 +146,7 @@ function renderRssView(_skipAnim: boolean): string {
   } else if (!state.rssEntries.length) {
     body = `
       <div class="empty-state">
-        <div class="icon">📡</div>
+        <div class="empty-icon-box">${svgIcon("rss")}</div>
         <h3>No entries</h3>
         <p>The feed returned no entries. Try refreshing.</p>
         <button class="action-btn primary" id="rss-retry" style="margin-top:16px">↻ Refresh</button>

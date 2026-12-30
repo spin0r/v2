@@ -1,15 +1,10 @@
-import { state, render, renderFilterResultsOnly, toggleSidebar, copyAllCmdBlocks, exportSearchData } from "../appShell.ts";
+import { state, render, renderFilterResultsOnly, copyAllCmdBlocks, exportSearchData } from "../appShell.ts";
 import { toast } from "../utils.ts";
 import { doSearch, fetchAllResults } from "../views/search.ts";
 import { fetchHistory } from "../views/history.ts";
 import { fetchRssFeed } from "../views/rss.ts";
 
 export function bindNavEvents(appEl: HTMLElement): void {
-  // Sidebar toggle
-  appEl.querySelectorAll("[data-toggle-sidebar]").forEach((btn) => {
-    btn.addEventListener("click", () => toggleSidebar());
-  });
-
   // Nav switching
   const navSearch = appEl.querySelector("#nav-search");
   const navHistory = appEl.querySelector("#nav-history");

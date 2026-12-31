@@ -3,7 +3,8 @@ import { renderModal } from "./components/modal.ts";
 import { renderHero, renderResults, doSearch, fetchAllResults } from "./views/search.ts";
 import { renderHistoryView } from "./views/history.ts";
 import { renderRssView } from "./views/rss.ts";
-import { bindEvents } from "./events.ts";
+import { renderSplitView } from "./views/split.ts";
+import { bindShellNav, bindPanelEvents, bindDockEvents } from "./events.ts";
 import { bindModalEvents } from "./events/modal.ts";
 import { bindCardEvents } from "./events/cards.ts";
 import { toast, svgIcon, formatDate, copyText, getCmdText } from "./utils.ts";
@@ -13,7 +14,7 @@ import { initScramble } from "./effects.ts";
 
 // ====== STATE ======
 export interface AppState {
-  view: "search" | "history" | "rss";
+  view: "search" | "history" | "rss" | "split";
   tab: "vg" | "aps";
   vgForums: Set<number>;
   query: string;
@@ -60,10 +61,41 @@ export interface AppState {
   // Thread search cache: maps thread URL → cached data
   threadCache: Map<string, { threadData: import("./api.ts").ThreadData; threadId: string }>;
   threadPostsCache: Map<string, Map<number, import("./api.ts").FetchResult>>;
+  splitInput: string;
+  splitLimit: number;
+  splitCopiedSet: Set<number>;
+  splitWrap: boolean;
+  splitTab: "editor" | "messages";
+}
+
+const SPLIT_STORAGE_KEYS = {
+  input: "v2_split_input",
+  limit: "v2_split_limit",
+  copied: "v2_split_copied",
+  wrap: "v2_split_wrap",
+} as const;
+
+export function saveSplitState(): void {
+  try {
+    localStorage.setItem(SPLIT_STORAGE_KEYS.input, state.splitInput);
+    localStorage.setItem(SPLIT_STORAGE_KEYS.limit, String(state.splitLimit));
+    localStorage.setItem(SPLIT_STORAGE_KEYS.copied, JSON.stringify([...state.splitCopiedSet]));
+    localStorage.setItem(SPLIT_STORAGE_KEYS.wrap, state.splitWrap ? "1" : "0");
+  } catch {
+    /* ignore storage quota errors */
+  }
+}
+
+function getInitialView(): AppState["view"] {
+  if (typeof window !== "undefined") {
+    const p = window.location.pathname;
+    if (p === "/split" || p.startsWith("/split/")) return "split";
+  }
+  return "search";
 }
 
 export const state: AppState = {
-  view: "search",
+  view: getInitialView(),
   tab: "vg",
   vgForums: (() => {
     try {
@@ -116,6 +148,41 @@ export const state: AppState = {
   allResultsProgress: "",
   threadCache: new Map(),
   threadPostsCache: new Map(),
+  splitInput: (() => {
+    try {
+      return localStorage.getItem(SPLIT_STORAGE_KEYS.input) || "";
+    } catch {
+      return "";
+    }
+  })(),
+  splitLimit: (() => {
+    try {
+      const raw = parseInt(localStorage.getItem(SPLIT_STORAGE_KEYS.limit) || "4096", 10);
+      return Number.isFinite(raw) && raw >= 64 ? raw : 4096;
+    } catch {
+      return 4096;
+    }
+  })(),
+  splitCopiedSet: (() => {
+    try {
+      const raw = localStorage.getItem(SPLIT_STORAGE_KEYS.copied);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return new Set(arr.filter((n) => typeof n === "number"));
+      }
+    } catch {
+      /* ignore */
+    }
+    return new Set<number>();
+  })(),
+  splitWrap: (() => {
+    try {
+      return localStorage.getItem(SPLIT_STORAGE_KEYS.wrap) !== "0";
+    } catch {
+      return true;
+    }
+  })(),
+  splitTab: "editor",
 };
 
 let appEl: HTMLElement | null = null;
@@ -315,7 +382,7 @@ export async function exportSearchData(): Promise<void> {
 }
 
 export function renderFloatingDock(): string {
-  if (state.view === "history") return "";
+  if (state.view === "history" || state.view === "split") return "";
 
   let completedCount = 0;
   for (const c of state.completedCards.values()) {
@@ -415,28 +482,70 @@ export function renderFilterResultsOnly(): void {
 
 export function render(): void {
   if (!appEl) return;
-  const skipAnim = lastView === state.view;
+  const sameView = lastView === state.view;
   lastView = state.view;
 
-  // Fast in-place update when staying on the same view (avoids flashing nav/command bar)
-  if (skipAnim && state.view === "search") {
-    const mainEl = appEl.querySelector<HTMLElement>(".workspace-main > main");
-    const dockRoot = appEl.querySelector<HTMLElement>("#dock-root");
-    const queuePill = appEl.querySelector<HTMLElement>(".top-nav .queue-pill");
-    const commandHeader = appEl.querySelector<HTMLElement>(".command-header");
-    if (mainEl && dockRoot && commandHeader) {
-      // Update queue pill
-      if (queuePill) {
-        const activeCount = state.fetchingCards.size + state.fetchingThreadPosts.size;
-        let readyCount = 0;
-        for (const c of state.completedCards.values()) {
-          if (c.ok && (c.sendCommand || c.dlCommand)) readyCount++;
-        }
-        for (const c of state.completedThreadPosts.values()) {
-          if (c.ok && (c.sendCommand || c.dlCommand)) readyCount++;
-        }
-        queuePill.innerHTML = `${activeCount > 0 ? '<span class="status-dot-live"></span>' : ""}<span><strong>${activeCount}</strong> active</span><span style="opacity:0.35">·</span><span><strong>${readyCount}</strong> ready</span>`;
-      }
+  // Initial mount of persistent app shell + 4 view panels
+  if (!appEl.querySelector(".app-shell")) {
+    appEl.innerHTML = `
+      <div class="app-shell">
+        ${renderNav()}
+        <div class="workspace-main">
+          <div class="view-panel ${state.view === "search" ? "active" : ""}" data-view="search"></div>
+          <div class="view-panel ${state.view === "rss" ? "active" : ""}" data-view="rss"></div>
+          <div class="view-panel ${state.view === "history" ? "active" : ""}" data-view="history"></div>
+          <div class="view-panel ${state.view === "split" ? "active" : ""}" data-view="split"></div>
+        </div>
+      </div>
+      <div id="dock-root">${renderFloatingDock()}</div>
+      <div id="modal-root">${renderModal()}</div>
+    `;
+    bindShellNav();
+  }
+
+  const dockRoot = appEl.querySelector<HTMLElement>("#dock-root");
+  const activePanel = appEl.querySelector<HTMLElement>(`.view-panel[data-view="${state.view}"]`);
+  if (!activePanel || !dockRoot) return;
+
+  // Keep top nav active pill & queue counter in sync without touching nav DOM
+  appEl.querySelector<HTMLElement>("#nav-search")?.classList.toggle("active", state.view === "search");
+  appEl.querySelector<HTMLElement>("#nav-rss")?.classList.toggle("active", state.view === "rss");
+  appEl.querySelector<HTMLElement>("#nav-history")?.classList.toggle("active", state.view === "history");
+  appEl.querySelector<HTMLElement>("#nav-split")?.classList.toggle("active", state.view === "split");
+
+  const queuePill = appEl.querySelector<HTMLElement>(".top-nav .queue-pill");
+  if (queuePill) {
+    const activeCount = state.fetchingCards.size + state.fetchingThreadPosts.size;
+    let readyCount = 0;
+    for (const c of state.completedCards.values()) {
+      if (c.ok && (c.sendCommand || c.dlCommand)) readyCount++;
+    }
+    for (const c of state.completedThreadPosts.values()) {
+      if (c.ok && (c.sendCommand || c.dlCommand)) readyCount++;
+    }
+    queuePill.innerHTML = `${activeCount > 0 ? '<span class="status-dot-live"></span>' : ""}<span><strong>${activeCount}</strong> active</span><span style="opacity:0.35">·</span><span><strong>${readyCount}</strong> ready</span>`;
+  }
+
+  // Toggle active view panel instantaneously
+  appEl.querySelectorAll<HTMLElement>(".view-panel").forEach((p) => {
+    p.classList.toggle("active", p.dataset.view === state.view);
+  });
+
+  // Update dock
+  dockRoot.innerHTML = renderFloatingDock();
+  bindDockEvents(dockRoot);
+
+  // If switching back to an already-mounted panel, keep its DOM intact (zero flicker!)
+  const alreadyMounted = activePanel.dataset.mounted === "1";
+  if (!sameView && alreadyMounted) {
+    return;
+  }
+
+  // Fast in-place update when staying on search view (preserves search input focus)
+  if (sameView && alreadyMounted && state.view === "search") {
+    const mainEl = activePanel.querySelector<HTMLElement>("main");
+    const commandHeader = activePanel.querySelector<HTMLElement>(".command-header");
+    if (mainEl && commandHeader) {
       // Update search button state without wiping input focus
       const searchBtn = commandHeader.querySelector<HTMLButtonElement>("#search-btn");
       if (searchBtn) {
@@ -541,39 +650,18 @@ export function render(): void {
     }
   }
 
-  const mainClass = `workspace-main${skipAnim ? "" : " view-enter"}`;
+  // Render only into the target view panel
   if (state.view === "rss") {
-    appEl.innerHTML = `
-      <div class="app-shell">
-        ${renderNav()}
-        <div class="${mainClass}">${renderRssView(skipAnim)}</div>
-      </div>
-      <div id="dock-root">${renderFloatingDock()}</div>
-      <div id="modal-root">${renderModal()}</div>
-    `;
+    activePanel.innerHTML = renderRssView(true);
+  } else if (state.view === "split") {
+    activePanel.innerHTML = renderSplitView(true);
   } else if (state.view === "history") {
-    appEl.innerHTML = `
-      <div class="app-shell">
-        ${renderNav()}
-        <div class="${mainClass}">${renderHistoryView(skipAnim)}</div>
-      </div>
-      <div id="dock-root">${renderFloatingDock()}</div>
-      <div id="modal-root">${renderModal()}</div>
-    `;
+    activePanel.innerHTML = renderHistoryView(true);
   } else {
-    appEl.innerHTML = `
-      <div class="app-shell">
-        ${renderNav()}
-        <div class="${mainClass}">
-          ${renderHero(skipAnim)}
-          <main>${renderResults(skipAnim)}</main>
-        </div>
-      </div>
-      <div id="dock-root">${renderFloatingDock()}</div>
-      <div id="modal-root">${renderModal()}</div>
-    `;
+    activePanel.innerHTML = `${renderHero(true)}<main>${renderResults(true)}</main>`;
   }
-  bindEvents();
+  activePanel.dataset.mounted = "1";
+  bindPanelEvents(state.view, activePanel);
 }
 
 let keyboardShortcutsBound = false;
@@ -624,5 +712,10 @@ export function renderApp(el: HTMLElement): void {
   appEl = el;
   initScramble(el);
   bindKeyboardShortcuts();
+  window.addEventListener("popstate", () => {
+    const p = window.location.pathname;
+    state.view = p === "/split" || p.startsWith("/split/") ? "split" : "search";
+    render();
+  });
   render();
 }

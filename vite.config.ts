@@ -11,6 +11,17 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    {
+      name: 'split-route-fallback',
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url && (req.url === '/split' || req.url.startsWith('/split/'))) {
+            req.url = '/index.html';
+          }
+          next();
+        });
+      },
+    },
   ],
   resolve: {
     alias: {

@@ -115,7 +115,7 @@ export function bindCardEvents(appEl: HTMLElement): void {
               const completed = { ...result, title: result.title || r.title, sourceUrl: result.sourceUrl || r.url };
               state.completedCards.set(idx, completed);
               render();
-              toast(`✓ ${r.title?.slice(0, 40)} — ${result.extracted || 0}/${result.total || 0}`, "success");
+              toast(`${r.title?.slice(0, 40)} — ${result.extracted || 0}/${result.total || 0}`, "success");
             } else {
               state.fetchingCards.delete(idx);
               state.scrapedCards.set(idx, { threadId: data.threadId!, posts });
@@ -171,7 +171,7 @@ export function bindCardEvents(appEl: HTMLElement): void {
         const result = { ...data, title: data.title || r.title, sourceUrl: data.sourceUrl || r.url };
         state.completedCards.set(idx, result);
         render();
-        toast(`✓ ${r.title?.slice(0, 40)} — ${data.extracted || 0}/${data.total || 0}`, "success");
+        toast(`${r.title?.slice(0, 40)} — ${data.extracted || 0}/${data.total || 0}`, "success");
       } catch (err) {
         state.fetchingCards.delete(idx);
         state.completedCards.set(idx, { ok: false, error: (err as Error).message, title: r.title, sourceUrl: r.url });
@@ -216,7 +216,7 @@ export function bindCardEvents(appEl: HTMLElement): void {
         const result = { ...data, title: data.title || scraped.posts[postIdx]?.title, sourceUrl: data.sourceUrl || r?.url };
         state.completedCards.set(key, result);
         render();
-        toast(`✓ ${result.title?.slice(0, 40)} — ${data.extracted || 0}/${data.total || 0}`, "success");
+        toast(`${result.title?.slice(0, 40)} — ${data.extracted || 0}/${data.total || 0}`, "success");
       } catch (err) {
         state.fetchingCards.delete(key);
         state.completedCards.set(key, { ok: false, error: (err as Error).message, title: scraped.posts[postIdx]?.title });

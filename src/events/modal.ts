@@ -89,7 +89,7 @@ export async function runLocalExtraction(
 
     render();
     if ((result.newlyRecovered ?? 0) > 0) {
-      toast(`✓ Recovered ${result.newlyRecovered} images via Local IP! Now ${result.extracted}/${result.total}`, "success");
+      toast(`Recovered ${result.newlyRecovered} images via Local IP! Now ${result.extracted}/${result.total}`, "success");
     } else {
       toast(`No additional images recovered (${result.extracted}/${result.total})`, "error");
     }
@@ -215,7 +215,7 @@ export function bindModalEvents(appEl: HTMLElement): void {
         const result = { ...data, title: data.title || postTitle, sourceUrl: data.sourceUrl || postUrl };
         state.completedThreadPosts.set(gidx, result);
         render();
-        toast(`✓ ${postTitle?.slice(0, 40)} — ${data.extracted || 0}/${data.total || 0}`, "success");
+        toast(`${postTitle?.slice(0, 40)} — ${data.extracted || 0}/${data.total || 0}`, "success");
       } catch (err) {
         state.fetchingThreadPosts.delete(gidx);
         state.completedThreadPosts.set(gidx, { ok: false, error: (err as Error).message, title: postTitle, sourceUrl: postUrl });
@@ -300,7 +300,7 @@ export function bindModalEvents(appEl: HTMLElement): void {
         }
         render();
         if ((result.newlyRecovered ?? 0) > 0) {
-          toast(`✓ Recovered ${result.newlyRecovered} images! Now ${result.extracted}/${result.total}`, "success");
+          toast(`Recovered ${result.newlyRecovered} images! Now ${result.extracted}/${result.total}`, "success");
         } else {
           toast(`No additional images recovered (${result.extracted}/${result.total})`, "error");
         }

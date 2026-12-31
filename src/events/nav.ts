@@ -4,12 +4,18 @@ import { doSearch, fetchAllResults } from "../views/search.ts";
 import { fetchHistory } from "../views/history.ts";
 import { fetchRssFeed } from "../views/rss.ts";
 
-export function bindNavEvents(appEl: HTMLElement): void {
-  // Nav switching
+export function bindTopNavEvents(appEl: HTMLElement): void {
+  const syncPath = (path: string) => {
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, "", path);
+    }
+  };
   const navSearch = appEl.querySelector("#nav-search");
   const navHistory = appEl.querySelector("#nav-history");
+  const navSplit = appEl.querySelector("#nav-split");
   if (navSearch)
     navSearch.addEventListener("click", () => {
+      syncPath("/");
       if (state.view !== "search") {
         state.view = "search";
         render();
@@ -17,23 +23,35 @@ export function bindNavEvents(appEl: HTMLElement): void {
     });
   if (navHistory)
     navHistory.addEventListener("click", () => {
+      syncPath("/");
       if (state.view !== "history") {
         state.view = "history";
         fetchHistory(1);
       }
     });
+  if (navSplit)
+    navSplit.addEventListener("click", (e) => {
+      e.preventDefault();
+      syncPath("/split");
+      if (state.view !== "split") {
+        state.view = "split";
+        render();
+      }
+    });
 
-  // RSS nav
   const navRss = appEl.querySelector("#nav-rss");
   if (navRss)
     navRss.addEventListener("click", () => {
+      syncPath("/");
       if (state.view !== "rss") {
         state.view = "rss";
         if (!state.rssEntries.length && !state.rssLoading) fetchRssFeed();
         else render();
       }
     });
+}
 
+export function bindNavEvents(appEl: HTMLElement): void {
   // Tab switch (search tabs only)
   appEl.querySelectorAll<HTMLElement>(".tab-btn[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {

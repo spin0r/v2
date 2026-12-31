@@ -6,6 +6,7 @@ function renderNav(): string {
   const isSearch = state.view === "search";
   const isHistory = state.view === "history";
   const isRss = state.view === "rss";
+  const isSplit = state.view === "split";
 
   const activeCount = state.fetchingCards.size + state.fetchingThreadPosts.size;
   let readyCount = 0;
@@ -19,10 +20,8 @@ function renderNav(): string {
   return `
   <div class="top-nav-wrap">
     <nav class="top-nav">
-      <div class="brand-left">
-        ${svgIcon("viper").replace('<svg ', '<svg class="nav-logo-icon" ')}
-        <span>Viper</span>
-        <span class="nav-badge">v2</span>
+      <div class="brand-left" title="V2">
+        <span class="brand-wordmark">V2<span class="brand-dot">.</span></span>
       </div>
 
       <div class="nav-pill-group">
@@ -35,8 +34,8 @@ function renderNav(): string {
         <a class="nav-item ${isHistory ? "active" : ""}" id="nav-history">
           ${svgIcon("history")} History
         </a>
-        <a class="nav-item" href="/docs" target="_blank" rel="noopener">
-          ${svgIcon("external")} Docs
+        <a class="nav-item ${isSplit ? "active" : ""}" id="nav-split" href="/split">
+          ${svgIcon("scissors")} Split
         </a>
       </div>
 

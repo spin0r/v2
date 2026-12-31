@@ -10,7 +10,7 @@ import { parseURL, sendJSON, handleHistory } from "./src/server/utils.js";
 import { handleVgSearch, handleApsSearch } from "./src/server/routes/search.js";
 import { handleVgScrape, handleVgFetch, handleApsFetch, handleDirectFetch, handleThreadExtract, handleReExtract } from "./src/server/routes/fetch.js";
 import { handleRssFeed, handleRssXml } from "./src/server/routes/rss.js";
-import { handleAiRename, handleConfig, handleHealth, handleStaticRoutes } from "./src/server/routes/misc.js";
+import { handleAiRename, handleConfig, handleHealth, handleSplit, handleStaticRoutes } from "./src/server/routes/misc.js";
 
 const PORT = parseInt(process.env.PORT || process.env.WEB_API_PORT || "3001");
 
@@ -31,6 +31,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/fetch/thread-post") return await handleThreadExtract(params, res);
     if (pathname === "/api/re-extract" && req.method === "POST") return await handleReExtract(req, res);
     if (pathname === "/api/ai-rename" && req.method === "POST") return await handleAiRename(req, res);
+    if (pathname === "/api/split" && req.method === "POST") return await handleSplit(req, res);
     if (pathname === "/api/rss") return await handleRssFeed(params, res);
     if (pathname === "/api/rss.xml") return await handleRssXml(params, res);
     if (pathname === "/api/history") return handleHistory(params, res);

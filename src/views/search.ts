@@ -196,7 +196,7 @@ function renderCard(r: SearchResult, idx: number): string {
     actionsHtml = `
       <div class="result-actions">
         <button class="action-btn" data-open="${r.url}" title="Open thread">${svgIcon("external")}</button>
-        <button class="action-btn primary" data-fetch-idx="${idx}" title="Get images">Get images</button>
+        <button class="action-btn primary" data-fetch-idx="${idx}" title="Get images">${svgIcon("download")}</button>
       </div>`;
   }
 
@@ -390,7 +390,7 @@ function renderResults(skipAnim = false): string {
         <div class="empty-workspace-header">
           <div class="empty-icon-box">${svgIcon("sparkles")}</div>
           <div>
-            <div class="empty-workspace-eyebrow">Viper Workspace</div>
+            <div class="empty-workspace-eyebrow">V2 Workspace</div>
             <h1>Search &amp; extract threads</h1>
           </div>
         </div>

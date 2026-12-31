@@ -65,6 +65,8 @@ export function svgIcon(name: string): string {
     history: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>`,
     alert: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
     sparkles: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>`,
+    scissors: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/></svg>`,
+    v2: `<svg class="nav-logo-icon" width="24" height="24" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="v2g" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ff6363"/><stop offset="100%" stop-color="#e5484d"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#v2g)"/><path d="M8.5 10.5L12.6 21.5H15.2L19.3 10.5H16.6L13.9 18.2L11.2 10.5H8.5Z" fill="#fff"/><circle cx="22.5" cy="20" r="2" fill="#fff" opacity="0.92"/></svg>`,
     viper: `<svg width="1em" height="1em" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g clip-path="url(#clip0_7_2)">
 <path d="M512.001 325.499C512.001 332.623 512.001 339.739 511.96 346.863C511.925 352.862 511.857 358.861 511.692 364.853C511.336 377.921 510.568 391.098 508.244 404.022C505.885 417.131 502.039 429.328 495.978 441.244C490.02 452.947 482.232 463.663 472.949 472.953C463.659 482.244 452.949 490.025 441.239 495.983C429.33 502.044 417.126 505.89 404.017 508.249C391.094 510.573 377.916 511.341 364.848 511.697C358.849 511.862 352.857 511.93 346.858 511.965C339.735 512.013 332.618 512.006 325.494 512.006H186.494C179.37 512.006 172.254 512.006 165.13 511.965C159.131 511.93 153.132 511.862 147.14 511.697C134.072 511.341 120.895 510.573 107.971 508.249C94.862 505.89 82.665 502.044 70.7491 495.983C59.0457 490.025 48.3296 482.237 39.0396 472.953C29.7496 463.663 21.9679 452.954 16.01 441.244C9.94918 429.335 6.10291 417.131 3.74441 404.022C1.42019 391.098 0.652306 377.921 0.295789 364.853C0.131242 358.854 0.0626815 352.862 0.028401 346.863C0.000976562 339.739 0.000976563 332.623 0.000976563 325.499V186.499C0.000976563 179.375 0.000976562 172.259 0.0421132 165.135C0.0763937 159.136 0.144955 153.137 0.309501 147.145C0.666018 134.077 1.4339 120.9 3.75812 107.976C6.11662 94.8669 9.96289 82.6699 16.0237 70.754C21.9816 59.0506 29.7702 48.3345 39.0533 39.0445C48.3434 29.7545 59.0526 21.9728 70.7628 16.0149C82.6719 9.95408 94.8757 6.10781 107.985 3.74931C120.908 1.42509 134.086 0.657209 147.153 0.300692C153.153 0.136145 159.145 0.0675845 165.144 0.0333039C172.261 -0.000976562 179.377 -0.000976562 186.501 -0.000976562H325.501C332.625 -0.000976562 339.741 -0.000976562 346.865 0.04016C352.864 0.0744406 358.863 0.143002 364.855 0.307548C377.923 0.664065 391.1 1.43195 404.024 3.75617C417.133 6.11467 429.33 9.96094 441.246 16.0217C452.949 21.9797 463.665 29.7682 472.955 39.0514C482.245 48.3414 490.027 59.0506 495.985 70.7608C502.046 82.6699 505.892 94.8738 508.251 107.983C510.575 120.906 511.343 134.084 511.699 147.152C511.864 153.151 511.932 159.143 511.967 165.142C512.015 172.265 512.008 179.382 512.008 186.506V325.506L512.001 325.499Z" fill="#14120B"/>
@@ -96,14 +98,35 @@ export function svgIcon(name: string): string {
 
 // ====== COPY TEXT ======
 export function copyText(text: string): void {
-  navigator.clipboard
-    .writeText(text)
-    .then(() => {
-      toast("Copied!", "success");
-    })
-    .catch(() => {
-      toast("Copy failed", "error");
-    });
+  const fallbackCopy = (): boolean => {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => toast("Copied!", "success"))
+      .catch(() => {
+        if (fallbackCopy()) toast("Copied!", "success");
+        else toast("Copy failed", "error");
+      });
+  } else if (fallbackCopy()) {
+    toast("Copied!", "success");
+  } else {
+    toast("Copy failed", "error");
+  }
 }
 
 // ====== CMD TEXT HELPER ======

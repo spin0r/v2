@@ -4,6 +4,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import type { IncomingMessage, ServerResponse } from "http";
 import { sendJSON, readBody } from "../utils.js";
+import { splitTelegramCommands } from "../../core/splitter.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -39,6 +40,23 @@ export function handleHealth(_params: URLSearchParams, res: ServerResponse): voi
   const uptime = process.uptime();
   const d = Math.floor(uptime / 86400), h = Math.floor((uptime % 86400) / 3600), m = Math.floor((uptime % 3600) / 60), s = (uptime % 60).toFixed(3);
   sendJSON(res, 200, { ok: true, status: "healthy", service: "running", uptime: `${d} days ${h} hours ${m} min ${s} s` });
+}
+
+export async function handleSplit(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = await readBody(req);
+  let parsed: { text?: string; limit?: number };
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return sendJSON(res, 400, { error: "Invalid JSON" });
+  }
+
+  const text = typeof parsed.text === "string" ? parsed.text : "";
+  if (!text.trim()) return sendJSON(res, 400, { error: 'Missing "text" field' });
+
+  const limit = typeof parsed.limit === "number" ? parsed.limit : 4096;
+  const result = splitTelegramCommands(text, limit);
+  return sendJSON(res, 200, { ok: true, ...result });
 }
 
 export function handleStaticRoutes(pathname: string, _req: IncomingMessage, res: ServerResponse): boolean {

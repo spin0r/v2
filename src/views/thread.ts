@@ -57,7 +57,7 @@ function renderThreadView(): string {
       } else {
         actionsHtml = `<div class="result-actions">
            ${postUrl ? `<button class="action-btn" data-open="${postUrl}" title="Open post in new tab">${svgIcon("external")}</button>` : ""}
-           <button class="action-btn primary extract-post-btn" data-gidx="${gidx}" title="Get images">Get images</button>
+           <button class="action-btn primary extract-post-btn" data-gidx="${gidx}" title="Get images">${svgIcon("download")}</button>
          </div>`;
       }
 

@@ -59,7 +59,7 @@ export function bindRssEvents(appEl: HTMLElement): void {
             state.fetchingCards.delete(rssKey);
             state.completedCards.set(rssKey, { ...result, title: result.title || entry.title, sourceUrl: result.sourceUrl || entry.link });
             render();
-            toast(`✓ ${entry.title?.slice(0, 40)} — ${result.extracted || 0}/${result.total || 0}`, "success");
+            toast(`${entry.title?.slice(0, 40)} — ${result.extracted || 0}/${result.total || 0}`, "success");
           } else {
             state.fetchingCards.delete(rssKey);
             state.scrapedCards.set(rssKey, { threadId: data.threadId!, posts });
@@ -111,7 +111,7 @@ export function bindRssEvents(appEl: HTMLElement): void {
         const entry = state.rssEntries[idx];
         state.completedCards.set(postKey, { ...result, title: result.title || entry?.title, sourceUrl: result.sourceUrl || entry?.link });
         render();
-        toast(`✓ Extracted ${result.extracted || 0}/${result.total || 0}`, "success");
+        toast(`Extracted ${result.extracted || 0}/${result.total || 0}`, "success");
       } catch (err) {
         state.fetchingCards.delete(postKey);
         state.completedCards.set(postKey, { ok: false, error: (err as Error).message });

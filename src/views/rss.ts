@@ -103,8 +103,8 @@ function renderRssCard(entry: RssEntry, idx: number): string {
   } else {
     actionsHtml = `
       <div class="result-actions">
-        <button class="action-btn" data-open="${entry.link}" title="Open thread on Viper">${svgIcon("external")}</button>
-        ${entry.link ? `<button class="action-btn primary" data-rss-fetch="${idx}" title="Get images">Get images</button>` : ""}
+        <button class="action-btn" data-open="${entry.link}" title="Open thread">${svgIcon("external")}</button>
+        ${entry.link ? `<button class="action-btn primary" data-rss-fetch="${idx}" title="Get images">${svgIcon("download")}</button>` : ""}
       </div>`;
   }
 
@@ -127,7 +127,7 @@ function renderRssView(_skipAnim: boolean): string {
   <div class="view-header">
     <div class="view-header-title">
       <h2>RSS Feed</h2>
-      <span>Latest releases from Viper forums</span>
+      <span>Latest forum releases</span>
     </div>
     ${state.rssFeedUpdated ? `<span class="result-date">Updated ${formatRssDate(state.rssFeedUpdated)}</span>` : ""}
   </div>`;

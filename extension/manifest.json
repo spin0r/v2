@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Viper Local Extractor",
-  "version": "1.0.0",
-  "description": "Routes image extractions (vipr.im, postimg, imgbox, etc.) through your local residential connection as fallback for Render cloud hosting.",
+  "version": "1.1.0",
+  "description": "Routes image extractions (vipr.im, postimg, imgbox, etc.) through your local residential connection and bypasses Anubis challenges.",
   "icons": {
     "16": "icons/icon-16.png",
     "48": "icons/icon-48.png",
@@ -22,7 +22,10 @@
   },
   "permissions": [
     "activeTab",
-    "scripting"
+    "scripting",
+    "declarativeNetRequest",
+    "alarms",
+    "storage"
   ],
   "host_permissions": [
     "<all_urls>"

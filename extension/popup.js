@@ -6,8 +6,55 @@ document.addEventListener("DOMContentLoaded", async () => {
   const manualOutputBox = document.getElementById("manual-output-box");
   const manualResults = document.getElementById("manual-results");
   const btnCopyResults = document.getElementById("btn-copy-results");
+  const anubisStatus = document.getElementById("anubis-status");
+  const btnAnubisRefresh = document.getElementById("btn-anubis-refresh");
 
   let activeTabId = null;
+
+  function renderAnubisStatus(status) {
+    if (!status) {
+      anubisStatus.textContent = "Unable to read Anubis bypass status.";
+      return;
+    }
+    if (status.active && !status.error) {
+      const updated = status.updatedAt
+        ? new Date(status.updatedAt).toLocaleTimeString()
+        : "unknown";
+      anubisStatus.innerHTML = `✓ Active — bypassing <strong>${status.hostCount}</strong> Anubis hosts (updated ${updated}).`;
+    } else if (status.active && status.error) {
+      anubisStatus.innerHTML = `⚠️ Active with stale rules (${escapeHtml(status.error)}).`;
+    } else {
+      anubisStatus.textContent = status.error
+        ? `Not active: ${status.error}`
+        : "Not initialized yet — click refresh.";
+    }
+  }
+
+  function loadAnubisStatus() {
+    chrome.runtime.sendMessage({ action: "anubis_status" }, (res) => {
+      if (chrome.runtime.lastError || !res) {
+        renderAnubisStatus(null);
+        return;
+      }
+      renderAnubisStatus(res);
+    });
+  }
+
+  loadAnubisStatus();
+
+  btnAnubisRefresh.addEventListener("click", () => {
+    btnAnubisRefresh.disabled = true;
+    btnAnubisRefresh.innerHTML = `<div class="spinner"></div> Updating rules…`;
+    chrome.runtime.sendMessage({ action: "anubis_refresh" }, (res) => {
+      btnAnubisRefresh.disabled = false;
+      btnAnubisRefresh.textContent = "Refresh Anubis Host Rules";
+      if (chrome.runtime.lastError || !res) {
+        renderAnubisStatus(null);
+        return;
+      }
+      renderAnubisStatus(res);
+    });
+  });
 
   // 1. Inspect Active Tab
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {

@@ -2,6 +2,8 @@
 
 A lightweight browser extension that routes image extraction requests (e.g. `vipr.im`, `postimg.cc`, `imgbox.com`) through your local home network (Residential IP) when cloud hosts like **Render**, AWS, or DigitalOcean are blocked by datacenter IP filters.
 
+It also bundles [Anubypass](https://github.com/socram8888/anubypass): for a list of known [Anubis](https://anubis.techaro.lol/)-protected websites, `declarativeNetRequest` dynamic rules replace your browser User-Agent with a randomized one and strip `Sec-CH-UA-*` client hints every 4 hours. The host list is fetched from the upstream `hosts-v2.json` with a bundled fallback (`hosts-v2.json`). The popup shows rule status and lets you refresh the rules manually.
+
 ---
 
 ## 🚀 How to Install in Chrome / Brave / Edge / Firefox

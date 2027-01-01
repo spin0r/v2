@@ -47,6 +47,19 @@ export async function runLocalExtraction(
     const resolved = await requestLocalExtensionExtraction(
       d.failedLinks,
       d.indexedFailedLinks,
+      (done) => {
+        if (cardKey !== undefined) {
+          const info = state.fetchingCards.get(cardKey);
+          if (info) info.extracted = done;
+          const el = document.querySelector(`[data-card-progress="${cardKey}"]`);
+          if (el) el.textContent = `${done}/${totalFailed}`;
+        } else if (threadGidx !== undefined) {
+          const info = state.fetchingThreadPosts.get(threadGidx);
+          if (info) info.extracted = done;
+          const el = document.querySelector(`[data-thread-progress="${threadGidx}"]`);
+          if (el) el.textContent = `${done}/${totalFailed}`;
+        }
+      },
     );
 
     const recoveredCount =
@@ -425,9 +438,35 @@ function setupExtensionBridge(): void {
   });
 }
 
-function requestLocalExtensionExtraction(
+function pingLocalExtension(timeoutMs = 1500): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) {
+        done = true;
+        window.removeEventListener("message", onPong);
+        resolve(false);
+      }
+    }, timeoutMs);
+
+    function onPong(e: MessageEvent) {
+      if (e.data && e.data.type === "VIPER_EXT_PONG") {
+        done = true;
+        clearTimeout(timer);
+        window.removeEventListener("message", onPong);
+        resolve(true);
+      }
+    }
+
+    window.addEventListener("message", onPong);
+    window.postMessage({ type: "VIPER_EXT_PING" }, "*");
+  });
+}
+
+function sendExtensionBatch(
   links: string[],
   indexedFailedLinks?: any[],
+  timeoutMs = 45000,
 ): Promise<{
   resolvedIndexed: { index: number; link: string; directUrl: string }[];
   resolvedLinks: Record<string, string>;
@@ -440,13 +479,9 @@ function requestLocalExtensionExtraction(
       if (!handled) {
         handled = true;
         window.removeEventListener("message", handler);
-        reject(
-          new Error(
-            "Local extension not detected or timed out. Please load the unpacked extension from the ./extension folder in chrome://extensions."
-          ),
-        );
+        reject(new Error("Extension batch timed out"));
       }
-    }, 25000);
+    }, timeoutMs);
 
     function handler(e: MessageEvent) {
       if (!e.data || e.data.type !== "VIPER_EXT_RESOLVE_RESPONSE" || e.data.id !== reqId) return;
@@ -473,4 +508,67 @@ function requestLocalExtensionExtraction(
       "*",
     );
   });
+}
+
+async function requestLocalExtensionExtraction(
+  links: string[],
+  indexedFailedLinks?: any[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<{
+  resolvedIndexed: { index: number; link: string; directUrl: string }[];
+  resolvedLinks: Record<string, string>;
+}> {
+  const installed = await pingLocalExtension();
+  if (!installed) {
+    throw new Error(
+      "Local extension not detected. Please load the unpacked extension from the ./extension folder in chrome://extensions.",
+    );
+  }
+
+  const BATCH_SIZE = 12;
+  const allResolvedIndexed: { index: number; link: string; directUrl: string }[] = [];
+  const allResolvedLinks: Record<string, string> = {};
+  let lastError: Error | null = null;
+
+  const hasIndexed = !!(indexedFailedLinks && indexedFailedLinks.length > 0);
+  const total = hasIndexed ? indexedFailedLinks!.length : links.length;
+  let processed = 0;
+
+  for (let i = 0; i < total; i += BATCH_SIZE) {
+    const batchIndexed = hasIndexed ? indexedFailedLinks!.slice(i, i + BATCH_SIZE) : undefined;
+    const batchLinks = hasIndexed ? batchIndexed!.map((x) => x.link) : links.slice(i, i + BATCH_SIZE);
+
+    try {
+      const data = await sendExtensionBatch(batchLinks, batchIndexed);
+      if (data.resolvedIndexed) {
+        for (const item of data.resolvedIndexed) {
+          allResolvedIndexed.push(
+            hasIndexed ? item : { ...item, index: i + item.index },
+          );
+        }
+      }
+      if (data.resolvedLinks) {
+        Object.assign(allResolvedLinks, data.resolvedLinks);
+      }
+    } catch (err) {
+      lastError = err as Error;
+      console.warn("[LocalFallback] Batch failed:", lastError.message);
+    }
+
+    processed += batchLinks.length;
+    onProgress?.(allResolvedIndexed.length || Object.keys(allResolvedLinks).length, total);
+  }
+
+  if (
+    allResolvedIndexed.length === 0 &&
+    Object.keys(allResolvedLinks).length === 0 &&
+    lastError
+  ) {
+    throw lastError;
+  }
+
+  return {
+    resolvedIndexed: allResolvedIndexed,
+    resolvedLinks: allResolvedLinks,
+  };
 }
